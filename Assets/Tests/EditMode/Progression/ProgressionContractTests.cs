@@ -60,7 +60,7 @@ namespace TreadShred.Progression.Tests
             var player = Script("Player/PlayerMoverment.cs");
             StringAssert.Contains("ConsumeForMission(progress.ArmorHits)", player);
             StringAssert.Contains("Speed *= progress.SpeedMultiplier", player);
-            StringAssert.Contains("TreadShredProgress.Ensure().DamageMultiplier", Script("Emnemy/EmnemyRed.cs"));
+            StringAssert.Contains("TreadShredProgress.Ensure().DamageMultiplier", Script("Enemy/EnemyRed.cs"));
         }
 
         [Test(Description = "D-019-AC-02: each higher tier makes enemies tougher and faster and pays more coins, by R-DIFFICULTY-TIERS")]
@@ -77,9 +77,9 @@ namespace TreadShred.Progression.Tests
             ClearTier(progression, DifficultyTier.Recruit);
             Assert.AreEqual(ProgressionRules.CoinsPerWin * 2, progression.CompleteMission(DifficultyTier.Veteran, 1, true).Coins);
 
-            StringAssert.Contains("TierModifiers.EnemyHealth", Script("Emnemy/EmnemyRed.cs"));
-            StringAssert.Contains("TierModifiers.EnemySpeed", Script("Emnemy/MoveEmnemy.cs"));
-            StringAssert.Contains("TierModifiers.EnemyFireRate", Script("Emnemy/BulletEmnemy.cs"));
+            StringAssert.Contains("TierModifiers.EnemyHealth", Script("Enemy/EnemyRed.cs"));
+            StringAssert.Contains("TierModifiers.EnemySpeed", Script("Enemy/MoveEnemy.cs"));
+            StringAssert.Contains("TierModifiers.EnemyFireRate", Script("Enemy/BulletEnemy.cs"));
         }
 
         [Test(Description = "D-019-AC-03: mission progress is tracked separately per tier, and mission select sets the tier")]

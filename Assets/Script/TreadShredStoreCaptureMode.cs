@@ -176,7 +176,7 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         if (!EnemiesFire)
         {
             // Enemy weapons off for this capture only, so the reel is not cut short by an early death.
-            var enemyWeapons = FindObjectsByType<BulletEmnemy>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var enemyWeapons = FindObjectsByType<BulletEnemy>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (var i = 0; i < enemyWeapons.Length; i++)
                 enemyWeapons[i].enabled = false;
             player.countdie = 99;
@@ -209,7 +209,7 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
     // mission counts just those, so the last kill is the real victory.
     private void KeepEnemies(int count)
     {
-        var enemies = FindObjectsByType<MoveEmnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        var enemies = FindObjectsByType<MoveEnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         System.Array.Sort(enemies, (a, b) => (a.transform.position - player.transform.position).sqrMagnitude
             .CompareTo((b.transform.position - player.transform.position).sqrMagnitude));
         for (var i = count; i < enemies.Length; i++)
@@ -222,7 +222,7 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
     // ground in a fan in front of the player, each with a clear line from the gun and no wall beside it.
     private void StageEnemiesInView()
     {
-        var enemies = FindObjectsByType<MoveEmnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        var enemies = FindObjectsByType<MoveEnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         var staged = 0;
         for (var i = 0; i < enemies.Length; i++)
         {
@@ -288,7 +288,7 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         trailerTarget = null;
         var best = float.MaxValue;
         // Every mission's enemy tanks drive with MoveEmnemy, whatever they are tagged.
-        foreach (var enemy in FindObjectsByType<MoveEmnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        foreach (var enemy in FindObjectsByType<MoveEnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
         {
             var distance = (enemy.transform.position - player.transform.position).sqrMagnitude;
             if (distance < best)
@@ -460,7 +460,7 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
             // enough to photograph. Enemy weapons remain untouched in normal
             // builds; this capture-only mode disables their fire so the frame
             // is not lost to an unrelated early death.
-            var enemyWeapons = FindObjectsByType<BulletEmnemy>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var enemyWeapons = FindObjectsByType<BulletEnemy>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (var i = 0; i < enemyWeapons.Length; i++)
                 enemyWeapons[i].enabled = false;
             player.countdie = 99;

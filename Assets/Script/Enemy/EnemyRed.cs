@@ -1,19 +1,21 @@
 ﻿using UnityEngine;
-using System.Collections;
 
-public class EmnemyRed : MonoBehaviour {
-   public int countdie;
-    // Health is kept in tenths of a hit so tier health (D-019) and firepower
-    // upgrades (D-017) can scale it while countdie stays an integer.
-    const int HitScale = 10;
+public class EnemyRed : MonoBehaviour
+{
+    private const int HitScale = 10;
+
+    public int countdie;
+    public GameObject ExTank;
+
+    private bool completed = true;
+
     void Start()
     {
-        var baseHits = gameObject.tag == "emnemyred" ? 5 : 4;
+        var baseHits = CompareTag("emnemyred") ? 5 : 4;
         countdie = Mathf.RoundToInt(baseHits * HitScale * TreadShredProgress.Ensure().TierModifiers.EnemyHealth);
         TreadShredTankLook.Apply(gameObject);
     }
-    public GameObject ExTank;
-    bool completed = true;
+
     public void DeadPlayer(int index)
     {
         countdie -= Mathf.Max(1, Mathf.RoundToInt(index * HitScale * TreadShredProgress.Ensure().DamageMultiplier));
@@ -28,11 +30,10 @@ public class EmnemyRed : MonoBehaviour {
             gameObject.layer = 0;
             transform.GetChild(0).gameObject.SetActive(false);
             transform.GetChild(1).gameObject.SetActive(false);
-            gameObject.GetComponent<BoxCollider>().enabled = false;
-            gameObject.GetComponent<BoxCollider>().enabled = false;
-            gameObject.GetComponent<BulletEmnemy>().enabled = false;
-            Destroy(gameObject,3f);
-            Instantiate(ExTank, transform.position, Quaternion.Euler(-90, 0, 0));
+            GetComponent<BoxCollider>().enabled = false;
+            GetComponent<BulletEnemy>().enabled = false;
+            Destroy(gameObject, 3f);
+            Instantiate(ExTank, transform.position, Quaternion.Euler(-90f, 0f, 0f));
         }
     }
 }

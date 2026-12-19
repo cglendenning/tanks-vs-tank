@@ -82,5 +82,17 @@ namespace TreadShred.Progression.Tests
                         Assert.AreEqual(!askFree && onSale && seen, WarChest.ShowsOnResultScreen(askFree, onSale, seen),
                             $"ask-free {askFree}, on sale {onSale}, seen {seen}");
         }
+
+        [Test(Description = "D-047-AC-08: WAR CHEST: <price> stays off any result screen where FREE WAR CHEST arrived so both never show together")]
+        public void PaidResultButtonStaysOffWhenFreeWarChestArrives()
+        {
+            foreach (var askFree in new[] { false, true })
+                foreach (var onSale in new[] { false, true })
+                    foreach (var seen in new[] { false, true })
+                        foreach (var freeArrived in new[] { false, true })
+                            Assert.AreEqual(!askFree && onSale && seen && !freeArrived,
+                                WarChest.ShowsOnResultScreen(askFree, onSale, seen, freeArrived),
+                                $"ask-free {askFree}, on sale {onSale}, seen {seen}, free arrived {freeArrived}");
+        }
     }
 }

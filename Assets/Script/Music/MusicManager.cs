@@ -1,54 +1,49 @@
 ﻿using UnityEngine;
-using System.Collections;
 
-public class MusicManager : MonoBehaviour {
-
+public class MusicManager : MonoBehaviour
+{
     public static MusicManager instance;
+
+    public bool issound;
+    public bool ismusic;
+
+    private AudioSource[] sources;
 
     void Awake()
     {
         instance = this;
+        var count = transform.childCount;
+        sources = new AudioSource[count];
+        for (var i = 0; i < count; i++)
+            sources[i] = transform.GetChild(i).GetComponent<AudioSource>();
     }
+
     void Start()
     {
         ConfigureMusicLoop(2);
         ConfigureMusicLoop(5);
 
-        if (PlayerPrefs.GetFloat("Sound") == 0)
-        {
-            issound = false;
-        }
-        else
-        {
-            issound = true;
-        }
-
-        if (PlayerPrefs.GetFloat("Music") == 0)
-        {
-            ismusic = false;
-        }
-        else
-        {
-            ismusic = true;
-        }
+        issound = PlayerPrefs.GetFloat("Sound") != 0;
+        ismusic = PlayerPrefs.GetFloat("Music") != 0;
     }
-   public bool issound;
-   public bool ismusic;
+
+    private AudioSource Source(int index)
+    {
+        if (sources != null && index >= 0 && index < sources.Length)
+            return sources[index];
+        return index >= 0 && index < transform.childCount ? transform.GetChild(index).GetComponent<AudioSource>() : null;
+    }
 
     public void GunTank()
     {
-        if (issound == false)
-        {
-            transform.GetChild(0).gameObject.GetComponent<AudioSource>().Play();
-        }
+        if (!issound)
+            Source(0)?.Play();
     }
 
     public void ExplosionTank()
     {
-        if (issound == false)
-        {
-            transform.GetChild(1).gameObject.GetComponent<AudioSource>().Play();
-        }
+        if (!issound)
+            Source(1)?.Play();
     }
 
     public void InGameTank()
@@ -56,18 +51,19 @@ public class MusicManager : MonoBehaviour {
         if (ismusic)
             return;
 
-        var source = transform.GetChild(2).gameObject.GetComponent<AudioSource>();
+        var source = Source(2);
+        if (source == null)
+            return;
         source.loop = true;
         if (!source.isPlaying)
             source.Play();
     }
 
-    // D-019-AC-05: a promotion's march stands in for the victory music, so only the battle music stops.
     public void StopBattleMusic()
     {
         if (ismusic)
             return;
-        transform.GetChild(2).gameObject.GetComponent<AudioSource>().Stop();
+        Source(2)?.Stop();
     }
 
     public void Victory()
@@ -76,8 +72,9 @@ public class MusicManager : MonoBehaviour {
             return;
 
         StopBattleMusic();
-        var source = transform.GetChild(5).gameObject.GetComponent<AudioSource>();
-        // D-027-AC-04: the victory music plays once and never loops.
+        var source = Source(5);
+        if (source == null)
+            return;
         source.loop = false;
         if (!source.isPlaying)
             source.Play();
@@ -85,34 +82,25 @@ public class MusicManager : MonoBehaviour {
 
     public void Three()
     {
-        if (issound == false)
-        {
-            transform.GetChild(6).gameObject.GetComponent<AudioSource>().Play();
-        }
+        if (!issound)
+            Source(6)?.Play();
     }
 
     public void Two()
     {
-        if (issound == false)
-        {
-            transform.GetChild(7).gameObject.GetComponent<AudioSource>().Play();
-        }
+        if (!issound)
+            Source(7)?.Play();
     }
 
     public void One()
     {
-        if (issound == false)
-        {
-            transform.GetChild(8).gameObject.GetComponent<AudioSource>().Play();
-        }
+        if (!issound)
+            Source(8)?.Play();
     }
 
     private void ConfigureMusicLoop(int childIndex)
     {
-        if (transform.childCount <= childIndex)
-            return;
-
-        var source = transform.GetChild(childIndex).GetComponent<AudioSource>();
+        var source = Source(childIndex);
         if (source != null)
             source.loop = true;
     }

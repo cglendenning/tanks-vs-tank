@@ -47,7 +47,7 @@ namespace TreadShred.Screens.Tests
                 Assert.IsNotNull(GameObject.Find("TreadShredRevive"), "the revive offer holds the game");
 
                 // Every turret that has reloaded fires at the destroyed tank while the offer is up.
-                foreach (var turret in UnityEngine.Object.FindObjectsByType<BulletEmnemy>(FindObjectsSortMode.None))
+                foreach (var turret in UnityEngine.Object.FindObjectsByType<BulletEnemy>(FindObjectsSortMode.None))
                     turret.BulletPlayer();
                 Assert.Greater(InFlight, 0, "enemy shells are in flight");
 

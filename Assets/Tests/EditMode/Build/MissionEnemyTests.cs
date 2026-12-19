@@ -24,7 +24,7 @@ namespace TreadShred.BuildPolicy.Tests
                 var declared = managers.Length == 1 ? (int)((ManagerScore)managers[0]).CountEmnemy : -1;
                 var killable = new HashSet<GameObject>();
                 var inactive = 0;
-                foreach (var component in Object.FindObjectsByType<EmnemyRed>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                foreach (var component in Object.FindObjectsByType<EnemyRed>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     killable.Add(((Component)component).gameObject);
                 foreach (var transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 {
@@ -37,7 +37,7 @@ namespace TreadShred.BuildPolicy.Tests
                     if (!enemy.activeInHierarchy)
                         inactive++;
                 }
-                var tanks = killable.Count(e => e.GetComponent<EmnemyRed>() != null);
+                var tanks = killable.Count(e => e.GetComponent<EnemyRed>() != null);
                 var row = $"Lv{mission}: declares {declared}, has {killable.Count} ({tanks} tanks, {killable.Count - tanks} one-hit targets, {inactive} inactive)";
                 rows.Add(row);
                 if (declared != killable.Count)

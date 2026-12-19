@@ -247,22 +247,22 @@ namespace TreadShred.Screens.Tests
                     player.countdie = startHits;
 
                     // One enemy that fires, frozen in clear sight; every other enemy stands down.
-                    var enemies = UnityEngine.Object.FindObjectsByType<BulletEmnemy>(FindObjectsSortMode.None).Where(e => e.CompareTag("emnemyred") == false).ToList();
+                    var enemies = UnityEngine.Object.FindObjectsByType<BulletEnemy>(FindObjectsSortMode.None).Where(e => e.CompareTag("emnemyred") == false).ToList();
                     Assert.IsNotEmpty(enemies, $"mission {number} has an enemy that fires");
                     var shooter = enemies[0];
-                    foreach (var gun in UnityEngine.Object.FindObjectsByType<BulletEmnemy>(FindObjectsSortMode.None))
+                    foreach (var gun in UnityEngine.Object.FindObjectsByType<BulletEnemy>(FindObjectsSortMode.None))
                     {
                         if (gun.gameObject != shooter.gameObject)
                             gun.gameObject.SetActive(false);
                     }
-                    foreach (var mover in UnityEngine.Object.FindObjectsByType<MoveEmnemy>(FindObjectsSortMode.None))
+                    foreach (var mover in UnityEngine.Object.FindObjectsByType<MoveEnemy>(FindObjectsSortMode.None))
                     {
                         if (mover.gameObject != shooter.gameObject)
                             mover.gameObject.SetActive(false);
                         else
                             ((Behaviour)mover).enabled = false;
                     }
-                    Assert.AreEqual(1, UnityEngine.Object.FindObjectsByType<BulletEmnemy>(FindObjectsSortMode.None).Length, "one enemy can fire");
+                    Assert.AreEqual(1, UnityEngine.Object.FindObjectsByType<BulletEnemy>(FindObjectsSortMode.None).Length, "one enemy can fire");
                     var body = shooter.GetComponent<Rigidbody>();
                     if (body != null)
                         body.isKinematic = true;

@@ -121,5 +121,60 @@ namespace TreadShred.Screens.Tests
             }
             Assert.IsEmpty(findings, ScreenAudit.Report(findings));
         }
+
+        [UnityTest(Description = "D-047-AC-08: when FREE WAR CHEST arrives on a result screen after the player has seen the War Chest, WAR CHEST: <price> stays off that screen and returns on the next; buying the War Chest removes the button from the open result screen")]
+        public IEnumerator FreeWarChestReplacesPaidResultButton()
+        {
+            var findings = new List<Finding>();
+            var progression = TreadShredProgress.Ensure().Progression;
+            var savedWallet = PlayerPrefs.GetString(WalletKey, JsonUtility.ToJson(new WalletState()));
+            var savedProgression = JsonUtility.ToJson(progression.state);
+            try
+            {
+                Wallet.Replace(new WalletState
+                {
+                    balance = 0,
+                    starterGranted = true,
+                    starterPackBought = true,
+                    starterPackWindowStartTicks = DateTime.UtcNow.AddHours(-1).Ticks,
+                    warChestSeen = true
+                });
+                progression.Replace(new ProgressionState { warChestChecked = true });
+                Assert.IsTrue(TreadShredStore.Ensure().WarChestOnSale, "on sale before it is bought");
+
+                WarChestArrivalSetup.Arrivals(true);
+                TreadShredFreeWarChest.arrivals.target = 1;
+                TreadShredFreeWarChest.arrivals.seen = 0;
+
+                yield return EndMission(true);
+                Assert.IsNotNull(ButtonLabelled(WarChest.FreeButton), "FREE WAR CHEST arrives on its schedule");
+                Assert.IsNull(ResultButton(), "WAR CHEST: <price> never shares a result screen with FREE WAR CHEST");
+                yield return Audit("free War Chest when already seen", findings);
+
+                // The next result screen has no arrival (schedule resets to 2-4), so WAR CHEST: <price> is back alone.
+                yield return EndMission(true);
+                Assert.IsNull(ButtonLabelled(WarChest.FreeButton), "no arrival on the next screen");
+                Assert.IsNotNull(ResultButton(), "WAR CHEST: <price> returns when FREE WAR CHEST does not arrive");
+
+                // Buying the War Chest while the result screen is open removes its button at once (D-047-AC-02).
+                Wallet.CreditPurchase(GemCatalog.WarChest.ProductId, "test-order-open-result");
+                progression.EquipWarChest();
+                yield return null;
+                yield return null;
+                Assert.IsNull(ResultButton(), "buying the War Chest removes WAR CHEST: <price> from the open result screen");
+            }
+            finally
+            {
+                if (Interstitial() != null)
+                    UnityEngine.Object.Destroy(Interstitial());
+                if (TreadShredFreeWarChest.Active || TreadShredFreeWarChest.Armed)
+                    TreadShredFreeWarChest.End();
+                WarChestArrivalSetup.Arrivals(false);
+                Time.timeScale = 1f;
+                progression.Replace(JsonUtility.FromJson<ProgressionState>(savedProgression));
+                Wallet.Replace(JsonUtility.FromJson<WalletState>(savedWallet));
+            }
+            Assert.IsEmpty(findings, ScreenAudit.Report(findings));
+        }
     }
 }

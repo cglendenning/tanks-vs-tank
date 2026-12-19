@@ -262,17 +262,18 @@ public sealed class TreadShredWarChestOffer : TreadShredStackOffer
     }
 
     /// <summary>D-047-AC-08: once the player has seen the War Chest, every result screen keeps WAR CHEST: price one tap
-    /// away, under LEADERBOARD (the free War Chest and the Starter Pack callout share the slot under UPGRADES).</summary>
-    public static void ResultScreen(RectTransform screen, Font font)
+    /// away, under LEADERBOARD, unless FREE WAR CHEST arrived on this screen (never both at once).</summary>
+    public static void ResultScreen(RectTransform screen, Font font, bool freeWarChestShown = false)
     {
         var store = TreadShredStore.Ensure();
-        if (!WarChest.ShowsOnResultScreen(TreadShredAskFreeStart.MissionAskFree, store.WarChestOnSale, store.Wallet.WarChestSeen))
+        if (!WarChest.ShowsOnResultScreen(TreadShredAskFreeStart.MissionAskFree, store.WarChestOnSale, store.Wallet.WarChestSeen, freeWarChestShown))
             return;
         var button = TreadShredUi.CreateButton(WarChest.StoreButton(store.PriceFor(GemCatalog.WarChest)), screen,
             new Vector2(530f, -92f), new Vector2(280f, 64f), 22, font, () => ShowToBuy(font));
         button.name = ResultButtonName;
         TreadShredUi.StylePrimary(button);
         TreadShredUi.ShrinkToFit(button.GetComponentInChildren<Text>(), 16);
+        button.gameObject.AddComponent<TreadShredWarChestButtonWatcher>();
     }
 
     public const string ResultButtonName = "TreadShredWarChestResultButton";
@@ -288,4 +289,14 @@ public sealed class TreadShredWarChestOffer : TreadShredStackOffer
     }
 
     protected override void TestDrive(Font driveFont) => TreadShredTestDrive.Begin(driveFont);
+}
+
+// Removes a result-screen War Chest button at once when the War Chest goes off sale while the screen is open (D-047-AC-02).
+internal sealed class TreadShredWarChestButtonWatcher : MonoBehaviour
+{
+    private void Update()
+    {
+        if (TreadShredStore.Instance != null && !TreadShredStore.Instance.WarChestOnSale)
+            Destroy(gameObject);
+    }
 }

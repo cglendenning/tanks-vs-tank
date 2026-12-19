@@ -32,10 +32,10 @@ public sealed class TreadShredWaves : MonoBehaviour
         current.wavesLeft = combat.Waves - 1;
         current.holder = new GameObject("TreadShredWaveTemplates");
         current.holder.SetActive(false);
-        foreach (var enemy in FindObjectsByType<BulletEmnemy>(FindObjectsSortMode.InstanceID))
+        foreach (var enemy in FindObjectsByType<BulletEnemy>(FindObjectsSortMode.InstanceID))
         {
             // Only enemies the mission counts and the tank can destroy: tanks with health, and targets.
-            if (enemy.GetComponent<EmnemyRed>() == null && !enemy.CompareTag("targetMask"))
+            if (enemy.GetComponent<EnemyRed>() == null && !enemy.CompareTag("targetMask"))
                 continue;
             var template = Instantiate(enemy.gameObject, enemy.transform.position, enemy.transform.rotation, current.holder.transform);
             template.name = enemy.gameObject.name;
@@ -100,7 +100,7 @@ public sealed class TreadShredWaves : MonoBehaviour
         {
             if (hit.GetComponentInParent<PlayerMoverment>() != null)
                 return true;
-            var turret = hit.GetComponentInParent<BulletEmnemy>();
+            var turret = hit.GetComponentInParent<BulletEnemy>();
             if (turret != null && turret.enabled)
                 return true;
         }

@@ -107,12 +107,18 @@ public class ManagerScore : MonoBehaviour
     }
 
 
+    private int lastDisplayedScore = int.MinValue;
+
     void Update()
     {
         if (KillScore == null)
             return;
 
-        KillScore.text = ScoreRules.ScoreLine(LiveRunScore);
+        var score = LiveRunScore;
+        if (score == lastDisplayedScore)
+            return;
+        lastDisplayedScore = score;
+        KillScore.text = ScoreRules.ScoreLine(score);
     }
 
     /// <summary>SCORE: the run so far plus this mission's kills, or the run as the mission ended (D-032-AC-01).</summary>
@@ -196,13 +202,11 @@ public class ManagerScore : MonoBehaviour
 
 
             if (indexmedel > PlayerPrefs.GetFloat("Lv" + currentLevel.ToString()))
-            {
                 PlayerPrefs.SetFloat("Lv" + currentLevel.ToString(), indexmedel);
-                PlayerPrefs.Save();
-            }
-
-
         }
+
+        // Flush CountKill and mission medals once at mission end instead of per kill mid-combat.
+        PlayerPrefs.Save();
 
 
 
@@ -367,9 +371,9 @@ public class ManagerScore : MonoBehaviour
         if (FailureObj != null && FailureObj.activeSelf)
             TreadShredWarChestOffer.ShowAfterLoss(TreadShredUi.FindFont(VictoryofFail));
         // D-047-AC-07: and on its variable schedule the free War Chest arrives on this screen.
-        TreadShredFreeWarChest.ResultScreen((RectTransform)VictoryofFail.transform, TreadShredUi.FindFont(VictoryofFail));
-        // D-047-AC-08: and once seen, the War Chest stays one tap away on every result screen.
-        TreadShredWarChestOffer.ResultScreen((RectTransform)VictoryofFail.transform, TreadShredUi.FindFont(VictoryofFail));
+        var freeWarChestShown = TreadShredFreeWarChest.ResultScreen((RectTransform)VictoryofFail.transform, TreadShredUi.FindFont(VictoryofFail));
+        // D-047-AC-08: and once seen, the War Chest stays one tap away on every result screen, unless FREE WAR CHEST arrived here.
+        TreadShredWarChestOffer.ResultScreen((RectTransform)VictoryofFail.transform, TreadShredUi.FindFont(VictoryofFail), freeWarChestShown);
     }
     public void Failure()
     {
@@ -726,6 +730,12 @@ public class ManagerScore : MonoBehaviour
     }
 
     private void OnBalanceChanged(int balance) => RefreshOfferControls(null);
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused)
+            PlayerPrefs.Save();
+    }
 
     private void OnDestroy()
     {

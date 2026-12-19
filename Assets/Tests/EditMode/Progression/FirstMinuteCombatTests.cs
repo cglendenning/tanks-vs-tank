@@ -13,7 +13,7 @@ namespace TreadShred.Progression.Tests
         [Test(Description = "D-035-AC-03: mission 1's first play is a real fight: enemies fire at their normal rate with follow-up shells, and a hit can take the last armor")]
         public void FirstPlayIsARealFight()
         {
-            var gun = Read("Script/Emnemy/BulletEmnemy.cs");
+            var gun = Read("Script/Enemy/BulletEnemy.cs");
             StringAssert.DoesNotContain("TreadShredFirstMinute", gun, "enemy guns fire as on any mission");
             var player = Read("Script/Player/PlayerMoverment.cs");
             StringAssert.Contains("countdie -= index;", player, "every hit costs its armor");

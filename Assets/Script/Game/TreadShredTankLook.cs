@@ -2,19 +2,11 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-/// <summary>
-/// D-039-AC-03 within P-4: every tank reads on every ground as heavy, lit armor, never as a cartoon. Its own paint is
-/// kept and given a steel sheen; a key light that only the tanks receive makes the armor catch the light the ground does
-/// not; and each tank sits in a soft contact shadow that separates it from the ground. No outlines and no repainting
-/// (owner direction 2026-11-26). Measured on the first mission of every ground by BattlefieldContrastTests.
-/// </summary>
 public static class TreadShredTankLook
 {
     public const string ShadowName = "Tread Shred Contact Shadow";
-
     public const string TankLightName = "Tread Shred Tank Key Light";
 
-    // A steel sheen on the tanks' own paint, and a key light from above the camera's shoulder that only they receive.
     private const float Sheen = 0.7f;
     private const float KeyLightIntensity = 0.75f;
     private static readonly Color KeyLightColor = new Color(0.92f, 0.96f, 1f);
@@ -24,16 +16,15 @@ public static class TreadShredTankLook
     private static int tankLayer = -2;
     private static Light keyLight;
 
-    // Unity's built-in primitives on a tank are helpers (aim points and the like), never its model.
     private static readonly HashSet<string> Helpers = new HashSet<string> { "Cube", "Sphere", "Capsule", "Cylinder", "Plane", "Quad" };
 
-    /// <summary>The meshes that draw the tank's model, without helpers or its contact shadow.</summary>
     public static List<MeshRenderer> ModelParts(GameObject tank) =>
         tank.GetComponentsInChildren<MeshRenderer>()
             .Where(r => r.enabled && r.gameObject.activeInHierarchy && r.name != ShadowName)
             .Where(r =>
             {
-                var mesh = r.GetComponent<MeshFilter>() != null ? r.GetComponent<MeshFilter>().sharedMesh : null;
+                var filter = r.GetComponent<MeshFilter>();
+                var mesh = filter != null ? filter.sharedMesh : null;
                 return mesh != null && !Helpers.Contains(mesh.name);
             })
             .ToList();
@@ -44,21 +35,23 @@ public static class TreadShredTankLook
         if (parts.Count == 0 || tank.transform.Find(ShadowName) != null)
             return;
         var layer = TankLayer();
-        foreach (var part in parts)
+        var footprint = parts[0].bounds;
+        for (var i = 0; i < parts.Count; i++)
         {
+            var part = parts[i];
+            if (i > 0)
+                footprint.Encapsulate(part.bounds);
             foreach (var material in part.materials)
             {
                 if (material.HasProperty("_Glossiness"))
                     material.SetFloat("_Glossiness", Sheen);
             }
-            // Only meshes without colliders move, so aiming, sight and shells (which use layers) are untouched.
             if (layer >= 0 && part.GetComponent<Collider>() == null)
                 part.gameObject.layer = layer;
         }
         if (layer >= 0)
             EnsureKeyLight(layer);
 
-        var footprint = parts.Aggregate(parts[0].bounds, (b, r) => { b.Encapsulate(r.bounds); return b; });
         var shadow = TreadShredDecal.Create(ShadowName, TreadShredDecal.Disc, new Color(0f, 0f, 0f, ShadowStrength));
         if (shadow == null)
             return;
@@ -69,7 +62,6 @@ public static class TreadShredTankLook
         shadow.transform.localScale = new Vector3(footprint.size.x * ShadowSpread / parentScale.x, footprint.size.z * ShadowSpread / parentScale.z, 1f);
     }
 
-    // The highest user layer the project leaves unnamed, so the key light can reach the tanks alone; -1 if none is free.
     private static int TankLayer()
     {
         if (tankLayer != -2)
@@ -88,7 +80,6 @@ public static class TreadShredTankLook
         return tankLayer;
     }
 
-    // One per mission: the light goes when its scene unloads.
     private static void EnsureKeyLight(int layer)
     {
         if (keyLight != null)
@@ -103,37 +94,81 @@ public static class TreadShredTankLook
     }
 }
 
-/// <summary>Soft, flat marks drawn on the ground: contact shadows, scorch marks and blast rings (TreadShred/Decal).</summary>
 public static class TreadShredDecal
 {
     private const string ShaderName = "TreadShred/Decal";
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static MaterialPropertyBlock propertyBlock;
+    private static readonly Dictionary<Texture2D, Material> SharedMaterials = new Dictionary<Texture2D, Material>();
     private static Texture2D disc;
     private static Texture2D ring;
+    private static Mesh quadMesh;
+    private static Shader decalShader;
 
-    /// <summary>A soft disc, dark at the centre and fading to nothing at the edge.</summary>
     public static Texture2D Disc => disc != null ? disc : disc = Make(d => Mathf.Clamp01(1f - d) * Mathf.Clamp01(1f - d));
 
-    /// <summary>A thin soft ring, for a blast's dust shockwave.</summary>
     public static Texture2D Ring => ring != null ? ring : ring = Make(d => Mathf.Clamp01(1f - Mathf.Abs(d - 0.8f) / 0.2f));
 
     public static GameObject Create(string name, Texture2D texture, Color color)
     {
-        var shader = Shader.Find(ShaderName);
-        if (shader == null)
+        var material = SharedMaterial(texture, name);
+        if (material == null)
+            return null;
+        var quad = new GameObject(name);
+        quad.AddComponent<MeshFilter>().sharedMesh = QuadMesh();
+        var renderer = quad.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        SetColor(renderer, color);
+        return quad;
+    }
+
+    internal static void SetColor(Renderer renderer, Color color)
+    {
+        if (propertyBlock == null)
+            propertyBlock = new MaterialPropertyBlock();
+        propertyBlock.Clear();
+        propertyBlock.SetColor(ColorId, color);
+        renderer.SetPropertyBlock(propertyBlock);
+    }
+
+    private static Material SharedMaterial(Texture2D texture, string name)
+    {
+        if (SharedMaterials.TryGetValue(texture, out var existing) && existing != null)
+            return existing;
+        if (decalShader == null)
+            decalShader = Shader.Find(ShaderName);
+        if (decalShader == null)
         {
             Debug.LogError("[Decal] " + ShaderName + " is missing from the build; no " + name + ".");
             return null;
         }
-        var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        // Now, not at the end of the frame: a shadow is parented to a tank's dynamic Rigidbody straight away, and a
-        // quad's concave MeshCollider under one logs an error.
-        Object.DestroyImmediate(quad.GetComponent<Collider>());
-        quad.name = name;
-        var renderer = quad.GetComponent<Renderer>();
-        renderer.material = new Material(shader) { mainTexture = texture, color = color };
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        return quad;
+        var created = new Material(decalShader) { mainTexture = texture, color = Color.white, enableInstancing = true };
+        SharedMaterials[texture] = created;
+        return created;
+    }
+
+    private static Mesh QuadMesh()
+    {
+        if (quadMesh != null)
+            return quadMesh;
+        quadMesh = new Mesh
+        {
+            name = "Quad",
+            vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f)
+            },
+            normals = new[] { -Vector3.forward, -Vector3.forward, -Vector3.forward, -Vector3.forward },
+            uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) },
+            triangles = new[] { 0, 2, 1, 2, 3, 1 }
+        };
+        quadMesh.RecalculateBounds();
+        return quadMesh;
     }
 
     private static Texture2D Make(System.Func<float, float> alphaAtDistance)

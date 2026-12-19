@@ -2,10 +2,12 @@
 using System.Collections;
 using System.Collections.Generic;
 
-public class FieldOfView : MonoBehaviour {
+public class FieldOfView : MonoBehaviour
+{
+    private static readonly WaitForSeconds ScanWait = new WaitForSeconds(0.2f);
 
     public float viewRadius;
-    [Range(0,360)]
+    [Range(0, 360)]
     public float viewAngel;
 
     public LayerMask targetMask;
@@ -13,75 +15,45 @@ public class FieldOfView : MonoBehaviour {
 
     public List<Transform> visibelTarget = new List<Transform>();
 
+    private readonly Collider[] overlapBuffer = new Collider[32];
+
     void Start()
     {
-        // D-046-AC-02: Veteran and Elite enemies spot the tank from farther (the tank's view decides who fires).
         viewRadius *= TreadShred.Progression.TierCombat.For(TreadShredProgress.Ensure().SelectedTier).SightRange;
-        StartCoroutine(FindTargetWithDelay(.2f));
-
+        StartCoroutine(FindTargetWithDelay());
     }
 
-
-    IEnumerator FindTargetWithDelay(float delay)
+    IEnumerator FindTargetWithDelay()
     {
         while (true)
         {
-            yield return new WaitForSeconds(delay);
+            yield return ScanWait;
             FindVisibalTarget();
         }
-
     }
-
 
     void FindVisibalTarget()
     {
         visibelTarget.Clear();
 
-        Collider[] targetInViewRadius = Physics.OverlapSphere(transform.position,viewRadius,targetMask);
-
-        for (int i = 0; i < targetInViewRadius.Length; i++)
+        var count = Physics.OverlapSphereNonAlloc(transform.position, viewRadius, overlapBuffer, targetMask);
+        var halfAngle = viewAngel * 0.5f;
+        for (int i = 0; i < count; i++)
         {
-            Transform target = targetInViewRadius[i].transform;
-            Vector3 dirToTarget =  (target.position - transform.position).normalized;
-            if (Vector3.Angle(transform.forward,dirToTarget) < viewAngel/2)
+            var target = overlapBuffer[i].transform;
+            var offset = target.position - transform.position;
+            var distance = offset.magnitude;
+            var dirToTarget = distance > 0.0001f ? offset / distance : transform.forward;
+            if (Vector3.Angle(transform.forward, dirToTarget) < halfAngle)
             {
-                float disToTarget = Vector3.Distance(transform.position,target.position);
-                if (!Physics.Raycast(transform.position,dirToTarget,disToTarget,obstacleMask))
+                if (!Physics.Raycast(transform.position, dirToTarget, distance, obstacleMask))
                 {
-                    target.gameObject.GetComponent<BulletEmnemy>().BulletPlayer();                   
+                    var gun = target.GetComponent<BulletEnemy>();
+                    if (gun != null)
+                        gun.BulletPlayer();
                     visibelTarget.Add(target);
-
-                    //if (target.gameObject.tag == "emnemyred")
-                    //{
-                    //    if ( target.gameObject.GetComponent<ThrowSimulation>().timedelay > 5f)
-                    //    {
-                    //        if (Vector3.Distance(transform.position,target.position) < 20f )
-                    //        {
-                    //            target.gameObject.GetComponent<ThrowSimulation>().timedelay = 3f;
-                    //        }
-                    //        else
-                    //        {
-                    //            target.gameObject.GetComponent<ThrowSimulation>().timedelay = 7f;
-                    //        }                                                       
-                    //    }                   
-                    //}
                 }
-                //else if (target.gameObject.tag == "emnemyred")
-                //{
-                //    target.gameObject.GetComponent<ThrowSimulation>().timedelay = 7f;
-                //}
             }
         }
     }
-
-    public Vector3 DirFromAngel(float angelInDegree, bool angdelInGlobal)
-    {
-        if (!angdelInGlobal)
-        {
-            angelInDegree += transform.eulerAngles.y; 
-        }
-        return new Vector3(Mathf.Sin(angelInDegree*Mathf.Deg2Rad),0,Mathf.Cos(angelInDegree*Mathf.Deg2Rad));
-    }
-
-
 }

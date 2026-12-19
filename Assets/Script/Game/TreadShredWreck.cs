@@ -3,49 +3,51 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-/// <summary>
-/// D-027-AC-02 within P-4: a destroyed enemy tank is blown apart, realistically and violently. Its hull is cut into
-/// fragments of its own armor (its own mesh and paint) that are thrown out, spin and bounce, white-hot at first and then
-/// smoldering, scorched but keeping a hint of their paint, shedding embers; its turret is blown off whole, a different
-/// way each time, and any other part with it; hot sparks spray out; the tank explosion goes up with secondary blasts as the
-/// ammunition cooks off, a dust shockwave rolls across the ground and a fire flash lights it; the wreckage burns over a
-/// soft scorch mark. Visual only (no colliders), so nothing it throws can block or hit a tank; cleared in a few seconds.
-/// </summary>
 public static class TreadShredWreck
 {
     private const float Gravity = 26f;
     private const int FragmentsAlong = 3;
     private const int FragmentsAcross = 2;
     private const int Sparks = 20;
-    // Large flat faces (a low-poly hull's deck is one quad) are subdivided before cutting, so no fragment is a slab.
     private const int SubdivisionDepth = 4;
+    private const float PaintKept = 0.5f;
     private static readonly Color Charred = new Color(0.14f, 0.13f, 0.12f);
-    // Heat is emitted light, added over the armor's own texture; the texture keeps half its paint once scorched.
     private static readonly Color WhiteHot = new Color(1f, 0.78f, 0.45f) * 1.4f;
     private static readonly Color Ember = new Color(0.95f, 0.3f, 0.05f);
-    private const float PaintKept = 0.5f;
     private static readonly Color SparkHot = new Color(1f, 0.62f, 0.2f);
     private static readonly Color SparkCold = new Color(0.45f, 0.1f, 0.02f);
     private static readonly Color Fire = new Color(1f, 0.55f, 0.12f);
 
-    // Each model mesh is cut once; every later kill of the same tank reuses its fragments.
     private static readonly Dictionary<Mesh, (Mesh Mesh, Vector3 Centre)[]> Cut = new Dictionary<Mesh, (Mesh, Vector3)[]>();
+    private static Mesh sparkMesh;
+    private static Material sparkMaterial;
 
-    /// <summary>Wrecks the tank. Call before its model is hidden.</summary>
     public static void Spawn(GameObject tank, GameObject explosion)
     {
         var parts = TreadShredTankLook.ModelParts(tank);
         if (parts.Count == 0)
             return;
 
-        var whole = parts.Aggregate(parts[0].bounds, (b, r) => { b.Encapsulate(r.bounds); return b; });
+        var whole = parts[0].bounds;
+        var hull = parts[0];
+        var hullSizeSq = hull.bounds.size.sqrMagnitude;
+        for (var i = 1; i < parts.Count; i++)
+        {
+            var partBounds = parts[i].bounds;
+            whole.Encapsulate(partBounds);
+            var sizeSq = partBounds.size.sqrMagnitude;
+            if (sizeSq > hullSizeSq)
+            {
+                hull = parts[i];
+                hullSizeSq = sizeSq;
+            }
+        }
         var ground = whole.min.y;
         var size = Mathf.Max(whole.size.x, whole.size.z);
 
-        // The biggest part is the hull: blown into fragments of its own armor. The rest (turret, gun) fly off whole.
-        var hull = parts.OrderByDescending(r => r.bounds.size.sqrMagnitude).First();
-        foreach (var part in parts)
+        for (var i = 0; i < parts.Count; i++)
         {
+            var part = parts[i];
             var mesh = part.GetComponent<MeshFilter>().sharedMesh;
             if (part == hull)
             {
@@ -82,7 +84,6 @@ public static class TreadShredWreck
         return outward == Vector3.zero ? Flat(Random.onUnitSphere).normalized : (outward + Flat(Random.insideUnitSphere) * 0.4f).normalized;
     }
 
-    // A copy of a part's mesh (or a fragment of it) where it sat, in its own paint, pivoting about its own centre.
     private static GameObject Piece(MeshRenderer part, Mesh mesh, Vector3 centre, string name)
     {
         var piece = new GameObject(name);
@@ -93,8 +94,6 @@ public static class TreadShredWreck
         return piece;
     }
 
-    // A turret goes a different way every time: popped straight up spinning flat, thrown sideways tumbling end over
-    // end, or lobbed in a wobbling arc; in any direction, and sometimes a split second after the blast.
     internal static (Vector3 Velocity, Vector3 Spin, float Delay) BlownOff()
     {
         var direction = Flat(Random.onUnitSphere).normalized;
@@ -113,22 +112,15 @@ public static class TreadShredWreck
         }
     }
 
-    // Burnt by incendiaries: white-hot, then smoldering metal that keeps a hint of its paint and an ember glow.
     private static void Burn(TreadShredDebris debris, MeshRenderer part, float size)
     {
         var paint = part.sharedMaterial != null && part.sharedMaterial.HasProperty("_Color") ? part.sharedMaterial.color : Color.white;
         debris.Smolder(paint, Color.Lerp(Charred, paint, PaintKept), WhiteHot, Ember, size);
     }
 
-    /// <summary>An ember drifting up off a smoldering piece.</summary>
     public static void EmberFrom(Vector3 at, float ground, float size)
     {
-        var ember = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        Object.DestroyImmediate(ember.GetComponent<Collider>());
-        ember.name = "Tread Shred Spark";
-        ember.transform.position = at;
-        ember.transform.localScale = new Vector3(0.04f, 0.04f, 0.08f) * Mathf.Max(1f, size / 2f);
-        ember.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        var ember = CreateSparkObject(at, new Vector3(0.04f, 0.04f, 0.08f) * Mathf.Max(1f, size / 2f));
         var debris = Fly(ember, ground, Flat(Random.onUnitSphere).normalized * Random.Range(0.3f, 1.2f) + Vector3.up * Random.Range(2f, 4f),
             Vector3.zero, Random.Range(0.5f, 0.9f));
         debris.Rise();
@@ -138,16 +130,73 @@ public static class TreadShredWreck
 
     private static void Spark(Vector3 centre, float ground, float size)
     {
-        var spark = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        Object.DestroyImmediate(spark.GetComponent<Collider>());
-        spark.name = "Tread Shred Spark";
-        spark.transform.position = centre + Vector3.up * size * 0.2f;
-        spark.transform.localScale = new Vector3(0.045f, 0.045f, Random.Range(0.1f, 0.18f)) * Mathf.Max(1f, size / 2f);
-        spark.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        var spark = CreateSparkObject(centre + Vector3.up * size * 0.2f,
+            new Vector3(0.045f, 0.045f, Random.Range(0.1f, 0.18f)) * Mathf.Max(1f, size / 2f));
         var velocity = Flat(Random.onUnitSphere).normalized * Random.Range(9f, 17f) + Vector3.up * Random.Range(3f, 9f);
         var debris = Fly(spark, ground, velocity, Vector3.zero, Random.Range(0.35f, 0.65f));
         debris.AlignToFlight();
         debris.CoolFrom(SparkHot, SparkCold, 0.6f);
+    }
+
+    private static GameObject CreateSparkObject(Vector3 position, Vector3 scale)
+    {
+        var spark = new GameObject("Tread Shred Spark");
+        spark.transform.position = position;
+        spark.transform.localScale = scale;
+        spark.AddComponent<MeshFilter>().sharedMesh = SparkMesh();
+        var renderer = spark.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = SparkMaterial();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        return spark;
+    }
+
+    private static Mesh SparkMesh()
+    {
+        if (sparkMesh != null)
+            return sparkMesh;
+        var h = 0.5f;
+        sparkMesh = new Mesh
+        {
+            name = "Cube",
+            vertices = new[]
+            {
+                new Vector3(-h, -h,  h), new Vector3( h, -h,  h), new Vector3( h,  h,  h), new Vector3(-h,  h,  h),
+                new Vector3( h, -h, -h), new Vector3(-h, -h, -h), new Vector3(-h,  h, -h), new Vector3( h,  h, -h),
+                new Vector3(-h,  h,  h), new Vector3( h,  h,  h), new Vector3( h,  h, -h), new Vector3(-h,  h, -h),
+                new Vector3(-h, -h, -h), new Vector3( h, -h, -h), new Vector3( h, -h,  h), new Vector3(-h, -h,  h),
+                new Vector3(-h, -h, -h), new Vector3(-h, -h,  h), new Vector3(-h,  h,  h), new Vector3(-h,  h, -h),
+                new Vector3( h, -h,  h), new Vector3( h, -h, -h), new Vector3( h,  h, -h), new Vector3( h,  h,  h)
+            },
+            normals = new[]
+            {
+                Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward,
+                Vector3.back, Vector3.back, Vector3.back, Vector3.back,
+                Vector3.up, Vector3.up, Vector3.up, Vector3.up,
+                Vector3.down, Vector3.down, Vector3.down, Vector3.down,
+                Vector3.left, Vector3.left, Vector3.left, Vector3.left,
+                Vector3.right, Vector3.right, Vector3.right, Vector3.right
+            },
+            triangles = new[]
+            {
+                 0,  1,  2,  0,  2,  3,
+                 4,  5,  6,  4,  6,  7,
+                 8,  9, 10,  8, 10, 11,
+                12, 13, 14, 12, 14, 15,
+                16, 17, 18, 16, 18, 19,
+                20, 21, 22, 20, 22, 23
+            }
+        };
+        sparkMesh.RecalculateBounds();
+        return sparkMesh;
+    }
+
+    private static Material SparkMaterial()
+    {
+        if (sparkMaterial != null)
+            return sparkMaterial;
+        sparkMaterial = new Material(Shader.Find("Standard")) { color = Color.white, enableInstancing = true };
+        return sparkMaterial;
     }
 
     private static void Mark(string name, Texture2D shape, Color color, Vector3 centre, float ground, float from, float to,
@@ -158,7 +207,7 @@ public static class TreadShredWreck
             return;
         mark.transform.position = new Vector3(centre.x, ground + 0.03f, centre.z);
         mark.transform.rotation = Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
-        mark.AddComponent<TreadShredMark>().Play(from, to, grow, life, fadeFrom);
+        mark.AddComponent<TreadShredMark>().Play(color, from, to, grow, life, fadeFrom);
     }
 
     private static TreadShredDebris Fly(GameObject piece, float ground, Vector3 velocity, Vector3 spin, float life, float delay = 0f)
@@ -170,8 +219,6 @@ public static class TreadShredWreck
 
     private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
-    // Cuts a mesh into a grid of fragments across its two widest axes, each re-centred on its own middle. Faces wider
-    // than a fragment are subdivided first, so every fragment is a jagged piece of armor rather than a whole panel.
     private static (Mesh Mesh, Vector3 Centre)[] Fragments(Mesh mesh)
     {
         if (Cut.TryGetValue(mesh, out var done))
@@ -210,7 +257,9 @@ public static class TreadShredWreck
                 var edge = Mathf.Max((positions[a] - positions[b]).magnitude, (positions[b] - positions[c]).magnitude, (positions[c] - positions[a]).magnitude);
                 if (edge <= longest || depth >= SubdivisionDepth)
                 {
-                    subdivided[sub].AddRange(new[] { a, b, c });
+                    subdivided[sub].Add(a);
+                    subdivided[sub].Add(b);
+                    subdivided[sub].Add(c);
                     continue;
                 }
                 int ab = Midpoint(a, b), bc = Midpoint(b, c), ca = Midpoint(c, a);
@@ -281,7 +330,6 @@ public static class TreadShredWreck
             light.range = size * 8f;
             light.transform.position = centre + Vector3.up * size;
 
-            // The ammunition cooks off in two more blasts around the hull.
             var cookOffs = new[] { 0.15f, 0.32f };
             var next = 0;
             var elapsed = 0f;
@@ -297,7 +345,6 @@ public static class TreadShredWreck
                 yield return null;
             }
 
-            // The wreckage burns: a low, flickering fire glow.
             light.range = size * 4f;
             light.transform.position = centre + Vector3.up * size * 0.5f;
             for (var burn = 0f; burn < 1.8f; burn += Time.deltaTime)
@@ -311,10 +358,17 @@ public static class TreadShredWreck
     }
 }
 
-/// <summary>D-027-AC-02: one piece of a wreck, thrown, spun, bounced on the ground, burnt and cleared. Moves itself, so
-/// it never touches the physics the tanks and shells use.</summary>
 public sealed class TreadShredDebris : MonoBehaviour
 {
+    private const float WhiteHotSeconds = 0.2f;
+    private const float CoolingSeconds = 1f;
+    private const float EmberSeconds = 1.8f;
+    private const float GlowFirst = 0.5f;
+    private const float GlowLast = 0.2f;
+    private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static MaterialPropertyBlock propertyBlock;
+
     private float ground;
     private Vector3 velocity;
     private Vector3 spin;
@@ -324,6 +378,7 @@ public sealed class TreadShredDebris : MonoBehaviour
     private bool alongFlight;
     private Vector3 scale;
     private Material[] cooling;
+    private bool usePropertyBlock;
     private Color hotColor;
     private Color coldColor;
     private float coolSeconds;
@@ -338,15 +393,6 @@ public sealed class TreadShredDebris : MonoBehaviour
     private float nextEmber;
     private float size;
 
-    // A smoldering piece is white-hot for this long, then cools to scorched metal over the next second, its ember glow
-    // dying from the first strength to the last over its life.
-    private const float WhiteHotSeconds = 0.2f;
-    private const float CoolingSeconds = 1f;
-    private const float EmberSeconds = 1.8f;
-    private const float GlowFirst = 0.5f;
-    private const float GlowLast = 0.2f;
-    private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
-
     public void Launch(float groundY, Vector3 launch, Vector3 turn, float fall, float seconds, float wait = 0f)
     {
         ground = groundY;
@@ -359,11 +405,8 @@ public sealed class TreadShredDebris : MonoBehaviour
         drawn = GetComponent<Renderer>();
     }
 
-    /// <summary>An ember: it floats up instead of falling.</summary>
     public void Rise() => rising = true;
 
-    /// <summary>Burnt by incendiaries: white-hot, cooling to scorched paint with a flickering, fading ember glow, and
-    /// shedding embers while it is hot.</summary>
     public void Smolder(Color ownPaint, Color scorchedPaint, Color whiteHot, Color glow, float pieceSize)
     {
         cooling = drawn.materials;
@@ -379,15 +422,24 @@ public sealed class TreadShredDebris : MonoBehaviour
         nextEmber = Random.Range(0.15f, 0.35f);
     }
 
-    /// <summary>A spark: it points along its flight and shrinks out instead of settling.</summary>
     public void AlignToFlight() => alongFlight = true;
 
     public void CoolFrom(Color hot, Color cold, float seconds)
     {
-        cooling = drawn.materials;
+        usePropertyBlock = true;
         hotColor = hot;
         coldColor = cold;
         coolSeconds = seconds;
+        ApplyBlockColor(hot);
+    }
+
+    private void ApplyBlockColor(Color color)
+    {
+        if (propertyBlock == null)
+            propertyBlock = new MaterialPropertyBlock();
+        propertyBlock.Clear();
+        propertyBlock.SetColor(ColorId, color);
+        drawn.SetPropertyBlock(propertyBlock);
     }
 
     private void Update()
@@ -407,7 +459,6 @@ public sealed class TreadShredDebris : MonoBehaviour
         else
             transform.Rotate(spin * dt, Space.World);
 
-        // Keep the piece's lowest point on the ground (meshes differ in scale and pivot), bouncing when it lands hard.
         var below = ground - drawn.bounds.min.y;
         if (!sinking && below > 0f)
         {
@@ -424,12 +475,8 @@ public sealed class TreadShredDebris : MonoBehaviour
             }
         }
 
-        if (cooling != null && !smoldering)
-        {
-            var color = Color.Lerp(hotColor, coldColor, Mathf.Clamp01(age / coolSeconds));
-            foreach (var material in cooling)
-                material.color = color;
-        }
+        if (usePropertyBlock)
+            ApplyBlockColor(Color.Lerp(hotColor, coldColor, Mathf.Clamp01(age / coolSeconds)));
 
         if (alongFlight)
             transform.localScale = scale * Mathf.Clamp01(fade / life * 2f);
@@ -439,7 +486,6 @@ public sealed class TreadShredDebris : MonoBehaviour
             Destroy(gameObject);
     }
 
-    // White-hot, then scorched paint under an ember glow that flickers and dies down; embers rise while it is hot.
     private void Glow()
     {
         var cooled = Mathf.Clamp01((age - WhiteHotSeconds) / CoolingSeconds);
@@ -461,9 +507,20 @@ public sealed class TreadShredDebris : MonoBehaviour
             TreadShredWreck.EmberFrom(drawn.bounds.center + Vector3.up * drawn.bounds.extents.y, ground, size);
         }
     }
+
+    private void OnDestroy()
+    {
+        if (cooling == null)
+            return;
+        for (var i = 0; i < cooling.Length; i++)
+        {
+            if (cooling[i] != null)
+                Destroy(cooling[i]);
+        }
+        cooling = null;
+    }
 }
 
-/// <summary>D-027-AC-02: a mark on the ground (scorch, blast ring) that spreads, holds and fades.</summary>
 public sealed class TreadShredMark : MonoBehaviour
 {
     private float from;
@@ -472,18 +529,18 @@ public sealed class TreadShredMark : MonoBehaviour
     private float life;
     private float fadeFrom;
     private float age;
-    private Material material;
-    private float alpha;
+    private Renderer drawn;
+    private Color baseColor;
 
-    public void Play(float startSize, float endSize, float spread, float seconds, float fadeAfter)
+    public void Play(Color color, float startSize, float endSize, float spread, float seconds, float fadeAfter)
     {
+        baseColor = color;
         from = startSize;
         to = endSize;
         grow = spread;
         life = seconds;
         fadeFrom = fadeAfter;
-        material = GetComponent<Renderer>().material;
-        alpha = material.color.a;
+        drawn = GetComponent<Renderer>();
         transform.localScale = Vector3.one * from;
     }
 
@@ -497,8 +554,8 @@ public sealed class TreadShredMark : MonoBehaviour
         }
         var t = Mathf.Clamp01(age / grow);
         transform.localScale = Vector3.one * Mathf.Lerp(from, to, 1f - (1f - t) * (1f - t));
-        var color = material.color;
-        color.a = age < fadeFrom ? alpha : alpha * (1f - (age - fadeFrom) / (life - fadeFrom));
-        material.color = color;
+        var color = baseColor;
+        color.a = age < fadeFrom ? baseColor.a : baseColor.a * (1f - (age - fadeFrom) / (life - fadeFrom));
+        TreadShredDecal.SetColor(drawn, color);
     }
 }

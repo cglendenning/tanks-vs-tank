@@ -39,7 +39,7 @@ namespace TreadShred.Progression.Tests
         [Test(Description = "D-032-AC-01: every kill path in the bullet and enemy scripts claims the enemy before counting it")]
         public void EveryKillPathClaimsFirst()
         {
-            foreach (var script in new[] { "Bullet/Bullet.cs", "Bullet/Bullet3.cs", "Bullet/BulletFind.cs", "Bullet/BulletVong.cs", "Emnemy/EmnemyRed.cs" })
+            foreach (var script in new[] { "Bullet/Bullet.cs", "Bullet/Bullet3.cs", "Bullet/BulletFind.cs", "Bullet/BulletVong.cs", "Enemy/EnemyRed.cs" })
             {
                 var lines = File.ReadAllLines(Path.Combine(Application.dataPath, "Script", script)).Where(l => !l.TrimStart().StartsWith("//"));
                 var code = string.Join("\n", lines);

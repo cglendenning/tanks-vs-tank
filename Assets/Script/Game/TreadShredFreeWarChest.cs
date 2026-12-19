@@ -27,16 +27,17 @@ public static class TreadShredFreeWarChest
     /// <summary>The free mission is being played.</summary>
     public static bool Active { get; private set; }
 
-    /// <summary>A result screen: on the schedule, and when nothing else is selling the chest there, the free War Chest arrives.</summary>
-    public static void ResultScreen(RectTransform screen, Font font)
+    /// <summary>A result screen: on the schedule, and when nothing else is selling the chest there, the free War Chest arrives.
+    /// Returns true when FREE WAR CHEST was placed on this screen.</summary>
+    public static bool ResultScreen(RectTransform screen, Font font)
     {
         // D-050-AC-01: the ask-free start's result screens bring no free War Chest and do not count toward its schedule.
         if (TreadShredAskFreeStart.MissionAskFree)
-            return;
+            return false;
         var store = TreadShredStore.Ensure();
         if (!ArrivalsEnabled || Armed || Active || !store.WarChestOnSale ||
             UnityEngine.Object.FindFirstObjectByType<TreadShredWarChestOffer>() != null || !arrivals.ScreenShown())
-            return;
+            return false;
         Button button = null;
         button = TreadShredUi.CreateButton(WarChest.FreeButton, screen, new Vector2(-530f, -92f), new Vector2(280f, 64f), 22, font, () =>
         {
@@ -46,7 +47,9 @@ public static class TreadShredFreeWarChest
         });
         TreadShredUi.StylePrimary(button);
         TreadShredUi.ShrinkToFit(button.GetComponentInChildren<Text>(), 16);
+        button.gameObject.AddComponent<TreadShredWarChestButtonWatcher>();
         TreadShredAnalytics.Log(GameEvents.OfferShown("war_chest_free_mission", store.Wallet.Balance));
+        return true;
     }
 
     public static void Arm(Font font)

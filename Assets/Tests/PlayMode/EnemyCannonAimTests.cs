@@ -44,7 +44,7 @@ namespace TreadShred.Screens.Tests
                         wall.enabled = false;
                     var mover = (MonoBehaviour)PlayerMoverment.instance;
                     var tank = mover.gameObject;
-                    var turrets = UnityEngine.Object.FindObjectsByType<BulletEmnemy>(FindObjectsSortMode.None).Cast<MonoBehaviour>().Where(t => t.enabled).ToList();
+                    var turrets = UnityEngine.Object.FindObjectsByType<BulletEnemy>(FindObjectsSortMode.None).Cast<MonoBehaviour>().Where(t => t.enabled).ToList();
                     Assert.IsNotEmpty(turrets, "map 12 has enemies");
 
                     foreach (var turret in turrets)
@@ -52,11 +52,11 @@ namespace TreadShred.Screens.Tests
                         foreach (var weapon in new[] { EnemyWeapon.Cannon, EnemyWeapon.TripleShot })
                         {
                             ((PlayerMoverment)mover).countdie = 99;
-                            var tower = (Transform)((BulletEmnemy)turret).tower;
-                            var muzzle = (Transform)((BulletEmnemy)turret).pointbullet;
+                            var tower = (Transform)((BulletEnemy)turret).tower;
+                            var muzzle = (Transform)((BulletEnemy)turret).pointbullet;
                             tower.LookAt(new Vector3(tank.transform.position.x, turret.transform.position.y, tank.transform.position.z));
                             var before = UnityEngine.Object.FindObjectsByType<Bullet>(FindObjectsSortMode.None).ToList();
-                            ((BulletEmnemy)turret).Fire(weapon, TierCombat.For(tier));
+                            ((BulletEnemy)turret).Fire(weapon, TierCombat.For(tier));
                             var fired = UnityEngine.Object.FindObjectsByType<Bullet>(FindObjectsSortMode.None).Except(before).ToList();
                             var body = fired.First().GetComponent<Rigidbody>();
                             var line = $"{tier} {turret.name} {weapon}: muzzle y {muzzle.position.y:0.00}, {fired.Count} shell(s), " +

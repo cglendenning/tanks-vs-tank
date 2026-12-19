@@ -12,6 +12,11 @@ public class PlayerMoverment : MonoBehaviour {
     public float Speed;
 
     Rigidbody _playerRigidbody;
+    private Transform turret;
+    private Transform body;
+    private BoxCollider playerBoxCollider;
+    private Collider playerCollider;
+    private ThrowSimulation throwSimulation;
 
     [SerializeField] private bool enforceArenaBounds = true;
     [SerializeField] private float arenaBoundaryInset = 0.05f;
@@ -68,6 +73,11 @@ public class PlayerMoverment : MonoBehaviour {
         instance = this;
         TreadShredTankLook.Apply(gameObject);
         _playerRigidbody = GetComponent<Rigidbody>();
+        turret = transform.childCount > 0 ? transform.GetChild(0) : null;
+        body = transform.childCount > 1 ? transform.GetChild(1) : null;
+        playerBoxCollider = GetComponent<BoxCollider>();
+        playerCollider = GetComponent<Collider>();
+        throwSimulation = GetComponent<ThrowSimulation>();
         if (_playerRigidbody != null)
         {
             // Movement uses Rigidbody.MovePosition. Continuous detection plus a
@@ -127,7 +137,7 @@ public class PlayerMoverment : MonoBehaviour {
         if (isstop == false)
         {
             Move(hjoystick, vjoystick);
-            joystick.RotateTarget(transform.GetChild(1));
+            joystick.RotateTarget(body != null ? body : transform.GetChild(1));
         }
         
 
@@ -160,294 +170,88 @@ public class PlayerMoverment : MonoBehaviour {
         lastPosition = now;
         moved = true;
 
-        if (Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer)
+        var isMobile = Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer;
+        if (canbullet == false)
         {
-            // Đếm thời gian
-            if (canbullet == false)
+            timercountup += Time.deltaTime;
+            if (timercountup > (isMobile ? 0.5f : 1f))
             {
-                timercountup += Time.deltaTime;
-                if (timercountup > 0.5f)
-                {
-                    timercountup = 0f;
-                    canbullet = true;
-                }
+                timercountup = 0f;
+                canbullet = true;
             }
+        }
 
-
-            //Kiểm tra khi touch va chạm màn hình
+        if (isMobile)
+        {
             int nbTouches = Input.touchCount;
-            // Nếu touch lớn hơn 0
             if (nbTouches > 0)
             {
                 for (int i = 0; i < Mathf.Min(2, nbTouches); i++)
                 {
                     Touch touch = Input.GetTouch(i);
-
                     if (touch.phase == TouchPhase.Began)
                     {
-
-                        // Nếu touch đấy va chạm vào gameobject mới cho bắn
                         if (EventSystem.current.IsPointerOverGameObject(touch.fingerId) == false)
-                        {
-
-                            if (gameObject.GetComponent<BoxCollider>().enabled)
-                            {
-                                // Raycast
-                                if (countbullet < 3 && canbullet)
-                                {
-                                    countTimeButtonUp = false;
-                                    timercountup = 0f;
-                                    countbullet++;
-                                    isnotoverobject = true;
-                                    ManagerScore.instance.CurCountbullet++;
-                                    Ray ray = Camera.main.ScreenPointToRay(touch.position);
-
-                                    Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
-                                    if (groundPlane.Raycast(ray, out raydistane))
-                                    {
-                                        switch (typeplayer)
-                                        {
-                                            case PlayerType.banthang:
-                                                Vector3 point = ray.GetPoint(raydistane);
-                                                //  Debug.DrawRay(ray.origin, point, Color.red);
-                                                Vector3 heightcorrect = new Vector3(point.x, transform.GetChild(0).gameObject.transform.position.y, point.z);
-                                                transform.GetChild(0).gameObject.transform.LookAt(heightcorrect);
-
-                                                GameObject obj = Instantiate(Bullet, pointbullet.position, pointbullet.rotation) as GameObject;
-                                                Vector3 dir = point - pointbullet.position;
-
-                                                GameObject ExP = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90, 0, 0)) as GameObject;
-                                                ExP.transform.SetParent(transform);
-                                                MusicManager.instance.GunTank();
-                                                obj.GetComponent<Rigidbody>().linearVelocity = dir.normalized * 15f;
-                                                FireOverdrive(point);
-                                                break;
-                                            case PlayerType.banvong:
-                                                Vector3 point1 = ray.GetPoint(raydistane);
-                                                Vector3 heightcorrect1 = new Vector3(point1.x, transform.GetChild(0).gameObject.transform.position.y, point1.z);
-                                                transform.GetChild(0).gameObject.transform.LookAt(heightcorrect1);
-                                                GameObject ExP1 = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90, 0, 0)) as GameObject;
-                                                ExP1.transform.SetParent(transform);
-                                                MusicManager.instance.GunTank();
-                                                gameObject.GetComponent<ThrowSimulation>().CallFromPlayer(point1);
-                                                FireOverdrive(point1);
-                                                break;
-                                            case PlayerType.bandan3:
-
-                                                Vector3 point3 = ray.GetPoint(raydistane);
-                                                Vector3 heightcorrect3 = new Vector3(point3.x, transform.GetChild(0).gameObject.transform.position.y, point3.z);
-                                                transform.GetChild(0).gameObject.transform.LookAt(heightcorrect3);
-                                                GameObject ExP3 = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90, 0, 0)) as GameObject;
-                                                ExP3.transform.SetParent(transform);
-                                                MusicManager.instance.GunTank();
-                                                GameObject obj3 = Instantiate(Bullet3, pointbullet.position, pointbullet.rotation) as GameObject;
-                                                FireOverdrive(point3);
-
-                                                break;
-                                            case PlayerType.bandanduoi:
-                                                Vector3 point4 = ray.GetPoint(raydistane);
-                                                //  Debug.DrawRay(ray.origin, point, Color.red);
-                                                Vector3 heightcorrect4 = new Vector3(point4.x, transform.GetChild(0).gameObject.transform.position.y, point4.z);
-                                                transform.GetChild(0).gameObject.transform.LookAt(heightcorrect4);
-
-                                                GameObject obj4 = Instantiate(BulletFind, pointbullet.position, pointbullet.rotation) as GameObject;
-
-                                                Vector3 dir4 = point4 - pointbullet.position;
-
-                                                GameObject ExP4 = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90, 0, 0)) as GameObject;
-                                                ExP4.transform.SetParent(transform);
-                                                MusicManager.instance.GunTank();
-                                                obj4.GetComponent<Rigidbody>().linearVelocity = dir4.normalized * 10f;
-                                                FireOverdrive(point4);
-
-                                                break;
-                                            default:
-                                                break;
-                                        }
-                                    }
-
-                                }
-                                else
-                                {
-                                    canbullet = false;
-                                    countbullet = 0;
-                                }
-                            }
-
-                            
-
-                        }
-
+                            TryFireFromScreen(touch.position, checkUiAfterGate: false);
                         isnotoverobject = false;
                     }
                 }
-
             }
             else
             {
                 isnotoverobject = false;
             }
 
-            //else
-            //{
-            //    timercountup += Time.deltaTime;
-            //    if (timercountup > 0.5f)
-            //    {
-            //        timercountup = 0f;
-            //        countbullet = 0;
-            //        canbullet = true;
-            //    }
-            //}
-
-            //if (nbTouches > 0)
-            //{
-            //    //for (int i = 0; i < 2; i++)
-            //    //{
-            //    //    Touch touch = Input.GetTouch(i);
-
-            //    //    if (touch.phase == TouchPhase.Began)
-            //    //    {
-
-            //    //        // Nếu touch chạm trên UI 
-            //    //        if (EventSystem.current.IsPointerOverGameObject(touch.fingerId))
-            //    //        {
-            //    //            isnotoverobject = true;
-            //    //        }
-            //    //        //else
-            //    //        //{
-            //    //        //    isnotoverobject = false;
-            //    //        //}
-            //    //    }
-            //    //}
-
-            //    if (Input.GetTouch(0).phase == TouchPhase.Began)
-            //    {
-            //        // Check if finger is over a UI element
-            //        if (EventSystem.current.IsPointerOverGameObject(Input.GetTouch(0).fingerId))
-            //        {
-            //            isnotoverobject = true;
-            //        }
-            //    }	
-
-            //}
-
-            //else
-            //{
-            //    isnotoverobject = true;
-            //}
-
             if (isnotoverobject == false)
-            {
                 countTimeButtonUp = true;
-            }
-
-            //Đang sửa
-            //if (Input.GetMouseButtonUp(0))
-            //{
-            //    countTimeButtonUp = true;
-
-            //}
-
-
-            if (countTimeButtonUp)
-            {
-                if (canbullet)
-                {
-                    timercountup += Time.deltaTime;
-                    if (timercountup > 0.3f)
-                    {
-                        timercountup = 0f;
-                        canbullet = true;
-                        countbullet = 0;
-                    }
-
-                }
-
-            }
-
-
-
         }
-        // Bắt đầu chỉ dùng cho máy tính
         else
         {
-            //Đếm thời gian
-            if (canbullet == false)
-            {
-                timercountup += Time.deltaTime;
-                if (timercountup > 1f)
-                {
-                    timercountup = 0f;
-                    canbullet = true;
-                }
-            }
-
-           
-
             if (Input.GetMouseButtonDown(0))
-            {
-                if (gameObject.GetComponent<BoxCollider>().enabled)
-                {
-                    if (countbullet < 3 && canbullet)
-                    {
-                        countTimeButtonUp = false;
-                        timercountup = 0f;
-                        countbullet++;
-                        ManagerScore.instance.CurCountbullet++;
-                        if (!EventSystem.current.IsPointerOverGameObject())
-                        {
-                            Ray ray = viewCamera.ScreenPointToRay(Input.mousePosition);
-                            Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
-                            if (groundPlane.Raycast(ray, out raydistane))
-                            {
-
-                                FireAt(ray.GetPoint(raydistane));
-
-                            }
-                        }
-                    }
-
-                    else
-                    {
-                        canbullet = false;
-                        countbullet = 0;
-                    }
-
-                }
-               
-            }
-
-
-
-
+                TryFireFromScreen(Input.mousePosition, checkUiAfterGate: true);
             if (Input.GetMouseButtonUp(0))
-            {
                 countTimeButtonUp = true;
-               
-            }
-
-
-            if (countTimeButtonUp)
-            {
-                if (canbullet)
-                {
-                    timercountup += Time.deltaTime;
-                    if (timercountup > 0.3f)
-                    {                 
-                            timercountup = 0f;
-                            canbullet = true;
-                            countbullet = 0;
-                    }
-                   
-                }
-
-            }
-
         }
-        
-      
 
-     
+        if (countTimeButtonUp && canbullet)
+        {
+            timercountup += Time.deltaTime;
+            if (timercountup > 0.3f)
+            {
+                timercountup = 0f;
+                canbullet = true;
+                countbullet = 0;
+            }
+        }
+    }
+
+    private void TryFireFromScreen(Vector3 screenPosition, bool checkUiAfterGate)
+    {
+        var box = playerBoxCollider != null ? playerBoxCollider : GetComponent<BoxCollider>();
+        if (box == null || !box.enabled)
+            return;
+
+        if (countbullet < 3 && canbullet)
+        {
+            countTimeButtonUp = false;
+            timercountup = 0f;
+            countbullet++;
+            isnotoverobject = true;
+            ManagerScore.instance.CurCountbullet++;
+            if (checkUiAfterGate && EventSystem.current.IsPointerOverGameObject())
+                return;
+
+            var cam = viewCamera != null ? viewCamera : Camera.main;
+            Ray ray = cam.ScreenPointToRay(screenPosition);
+            Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
+            if (groundPlane.Raycast(ray, out raydistane))
+                FireAt(ray.GetPoint(raydistane));
+        }
+        else
+        {
+            canbullet = false;
+            countbullet = 0;
+        }
     }
 
     bool countTimeButtonUp;
@@ -478,9 +282,9 @@ public class PlayerMoverment : MonoBehaviour {
         var nextPosition = transform.position + _movment;
         if (arenaBoundsCached)
         {
-            var playerCollider = GetComponent<Collider>();
-            var halfWidth = playerCollider != null ? playerCollider.bounds.extents.x : 0f;
-            var halfDepth = playerCollider != null ? playerCollider.bounds.extents.z : 0f;
+            var col = playerCollider != null ? playerCollider : GetComponent<Collider>();
+            var halfWidth = col != null ? col.bounds.extents.x : 0f;
+            var halfDepth = col != null ? col.bounds.extents.z : 0f;
             var inset = Mathf.Max(0f, arenaBoundaryInset);
             nextPosition.x = Mathf.Clamp(nextPosition.x,
                 arenaBounds.min.x + halfWidth + inset,
@@ -524,69 +328,16 @@ public class PlayerMoverment : MonoBehaviour {
     }
 
 
-    // Fires the current weapon at a ground point. Used by mouse input and the
-    // store ad-reel capture mode, so both go through the same weapon code.
+    // Fires the current weapon at a ground point. Used by touch, mouse, and store capture mode.
     public void FireAt(Vector3 target)
     {
-        switch (typeplayer)
-        {
-            case PlayerType.banthang:
-                Vector3 point = target;
-                //  Debug.DrawRay(ray.origin, point, Color.red);
-                Vector3 heightcorrect = new Vector3(point.x, transform.GetChild(0).gameObject.transform.position.y, point.z);
-                transform.GetChild(0).gameObject.transform.LookAt(heightcorrect);
-
-                GameObject obj = Instantiate(Bullet, pointbullet.position, pointbullet.rotation) as GameObject;
-                Vector3 dir = point - pointbullet.position;
-
-                GameObject ExP = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90, 0, 0)) as GameObject;
-                ExP.transform.SetParent(transform);
-                MusicManager.instance.GunTank();
-                obj.GetComponent<Rigidbody>().linearVelocity = dir.normalized * 15f;
-                FireOverdrive(point);
-                break;
-            case PlayerType.banvong:
-                Vector3 point1 = target;
-                Vector3 heightcorrect1 = new Vector3(point1.x, transform.GetChild(0).gameObject.transform.position.y, point1.z);
-                transform.GetChild(0).gameObject.transform.LookAt(heightcorrect1);
-                GameObject ExP1 = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90, 0, 0)) as GameObject;
-                ExP1.transform.SetParent(transform);
-                MusicManager.instance.GunTank();
-                gameObject.GetComponent<ThrowSimulation>().CallFromPlayer(point1);
-                FireOverdrive(point1);
-                break;
-            case PlayerType.bandan3:
-
-                Vector3 point3 = target;
-                Vector3 heightcorrect3 = new Vector3(point3.x, transform.GetChild(0).gameObject.transform.position.y, point3.z);
-                transform.GetChild(0).gameObject.transform.LookAt(heightcorrect3);
-                GameObject ExP3 = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90, 0, 0)) as GameObject;
-                ExP3.transform.SetParent(transform);
-                MusicManager.instance.GunTank();
-                GameObject obj3 = Instantiate(Bullet3, pointbullet.position, pointbullet.rotation) as GameObject;
-                FireOverdrive(point3);
-
-                break;
-            case PlayerType.bandanduoi:
-                Vector3 point4 = target;
-                //  Debug.DrawRay(ray.origin, point, Color.red);
-                Vector3 heightcorrect4 = new Vector3(point4.x, transform.GetChild(0).gameObject.transform.position.y, point4.z);
-                transform.GetChild(0).gameObject.transform.LookAt(heightcorrect4);
-
-                GameObject obj4 = Instantiate(BulletFind, pointbullet.position, pointbullet.rotation) as GameObject;
-
-                Vector3 dir4 = point4 - pointbullet.position;
-
-                GameObject ExP4 = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90, 0, 0)) as GameObject;
-                ExP4.transform.SetParent(transform);
-                MusicManager.instance.GunTank();
-                obj4.GetComponent<Rigidbody>().linearVelocity = dir4.normalized * 10f;
-                FireOverdrive(point4);
-
-                break;
-            default:
-                break;
-        }
+        var aimTurret = turret != null ? turret : transform.GetChild(0);
+        aimTurret.LookAt(new Vector3(target.x, aimTurret.position.y, target.z));
+        var muzzle = Instantiate(Ex, pointbullet.position, Quaternion.Euler(-90f, 0f, 0f));
+        muzzle.transform.SetParent(transform);
+        MusicManager.instance.GunTank();
+        SpawnRound(target, Vector3.zero);
+        FireOverdrive(target);
     }
 
     private void FireOverdrive(Vector3 target)
@@ -594,28 +345,30 @@ public class PlayerMoverment : MonoBehaviour {
         if (!overdriveActive || pointbullet == null)
             return;
 
-        var offset = transform.right * 0.42f;
-        var secondaryTarget = target + transform.right * 0.72f;
+        SpawnRound(target + transform.right * 0.72f, transform.right * 0.42f);
+    }
+
+    private void SpawnRound(Vector3 target, Vector3 spawnOffset)
+    {
+        var origin = pointbullet.position + spawnOffset;
         switch (typeplayer)
         {
             case PlayerType.banthang:
             {
-                var projectile = Instantiate(Bullet, pointbullet.position + offset, pointbullet.rotation);
-                var direction = secondaryTarget - pointbullet.position;
-                projectile.GetComponent<Rigidbody>().linearVelocity = direction.normalized * 15f;
+                var projectile = Instantiate(Bullet, origin, pointbullet.rotation);
+                projectile.GetComponent<Rigidbody>().linearVelocity = (target - pointbullet.position).normalized * 15f;
                 break;
             }
             case PlayerType.banvong:
-                gameObject.GetComponent<ThrowSimulation>().CallFromPlayer(secondaryTarget);
+                (throwSimulation != null ? throwSimulation : GetComponent<ThrowSimulation>()).CallFromPlayer(target);
                 break;
             case PlayerType.bandan3:
-                Instantiate(Bullet3, pointbullet.position + offset, pointbullet.rotation);
+                Instantiate(Bullet3, origin, pointbullet.rotation);
                 break;
             case PlayerType.bandanduoi:
             {
-                var projectile = Instantiate(BulletFind, pointbullet.position + offset, pointbullet.rotation);
-                var direction = secondaryTarget - pointbullet.position;
-                projectile.GetComponent<Rigidbody>().linearVelocity = direction.normalized * 10f;
+                var projectile = Instantiate(BulletFind, origin, pointbullet.rotation);
+                projectile.GetComponent<Rigidbody>().linearVelocity = (target - pointbullet.position).normalized * 10f;
                 break;
             }
         }
@@ -712,14 +465,13 @@ public class PlayerMoverment : MonoBehaviour {
             ManagerScore.instance.CaculaterScore(false);
             ManagerScore.instance.Failure();
          
-            GetComponent<BoxCollider>().enabled = false;
-            GetComponent<BoxCollider>().enabled = false;
+            var box = playerBoxCollider != null ? playerBoxCollider : GetComponent<BoxCollider>();
+            if (box != null)
+                box.enabled = false;
             transform.GetChild(0).gameObject.transform.GetChild(0).GetComponent<MeshRenderer>().enabled = false;
             transform.GetChild(1).gameObject.GetComponent<MeshRenderer>().enabled = false;
             transform.GetChild(2).gameObject.GetComponent<MeshRenderer>().enabled = false;
 
-            gameObject.GetComponent<BoxCollider>().enabled = false;
-            gameObject.GetComponent<BoxCollider>().enabled = false;
             transform.GetChild(0).gameObject.SetActive(false);
             transform.GetChild(1).gameObject.SetActive(false);
             transform.GetChild(2).gameObject.SetActive(false);

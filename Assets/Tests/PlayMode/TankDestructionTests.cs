@@ -30,7 +30,7 @@ namespace TreadShred.Screens.Tests
             yield return new WaitForSeconds(0.5f);
 
             // Mission 1's enemies die as the player's shells kill them (Bullet and its kin): wrecked, then removed.
-            var enemy = new[] { "MoveEmnemy", "EmnemyRed" }
+            var enemy = new[] { "MoveEnemy", "EnemyRed" }
                 .SelectMany(t => UnityEngine.Object.FindObjectsByType(GameType(t), FindObjectsSortMode.None))
                 .Cast<Component>().First().gameObject;
             var helpers = new[] { "Cube", "Sphere", "Capsule", "Cylinder", "Plane", "Quad" };

@@ -38,6 +38,15 @@ namespace TreadShred.Analytics.Tests
             Assert.AreEqual("acquisition_campaign", GameEvents.AcquisitionCampaign);
         }
 
+        [Test(Description = "D-021: mission and pack_bought are logged as strings so GA4 custom dimensions populate")]
+        public void CustomDimensionParametersAreStrings()
+        {
+            Assert.AreEqual("3", GameEvents.MissionStart(3, "recruit").Parameters["mission"]);
+            Assert.AreEqual("5", GameEvents.MissionEnd(5, "recruit", true, 41.5, 100).Parameters["mission"]);
+            Assert.AreEqual("1", GameEvents.OfferAccepted("revive", 30, true).Parameters["pack_bought"]);
+            Assert.AreEqual("0", GameEvents.OfferAccepted("revive", 30, false).Parameters["pack_bought"]);
+        }
+
         private static AnalyticsEvent GemEventsValues()
         {
             return GameEvents.GemPackPurchased("treadshred.gems550", 4.99, "USD", "t2");

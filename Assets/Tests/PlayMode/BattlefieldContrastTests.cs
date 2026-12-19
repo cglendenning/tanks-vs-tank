@@ -81,7 +81,7 @@ namespace TreadShred.Screens.Tests
             // Project and render at the same shape, whatever the editor's game view is.
             camera.aspect = (float)Width / Height;
             var tanks = new List<(string Name, GameObject Body)>();
-            foreach (var type in new[] { "PlayerMoverment", "EmnemyRed", "MoveEmnemy" })
+            foreach (var type in new[] { "PlayerMoverment", "EnemyRed", "MoveEnemy" })
             {
                 foreach (var found in UnityEngine.Object.FindObjectsByType(GameType(type), FindObjectsSortMode.None))
                 {

@@ -4,6 +4,8 @@ using System.Collections.Generic;
 
 public class FOV : MonoBehaviour
 {
+    private static readonly WaitForSeconds ScanWait = new WaitForSeconds(0.2f);
+    private static readonly WaitForSeconds SlowWait = new WaitForSeconds(0.1f);
 
     public float viewRadius;
     [Range(0, 360)]
@@ -14,80 +16,66 @@ public class FOV : MonoBehaviour
 
     public List<Transform> visibelTarget = new List<Transform>();
 
+    private readonly Collider[] overlapBuffer = new Collider[32];
+    private BulletFind bulletFind;
+    private Rigidbody rb;
+    private bool choosed = true;
+    private bool isspeed = true;
+
     void Start()
     {
-        StartCoroutine(FindTargetWithDelay(.2f));
-
+        bulletFind = GetComponent<BulletFind>();
+        rb = GetComponent<Rigidbody>();
+        StartCoroutine(FindTargetWithDelay());
     }
 
-
-    IEnumerator FindTargetWithDelay(float delay)
+    IEnumerator FindTargetWithDelay()
     {
         while (true)
         {
-            yield return new WaitForSeconds(delay);
+            yield return ScanWait;
             FindVisibalTarget();
         }
-
     }
-
 
     void FindVisibalTarget()
     {
         visibelTarget.Clear();
 
-        Collider[] targetInViewRadius = Physics.OverlapSphere(transform.position, viewRadius, targetMask);
-
-        for (int i = 0; i < targetInViewRadius.Length; i++)
+        var count = Physics.OverlapSphereNonAlloc(transform.position, viewRadius, overlapBuffer, targetMask);
+        var halfAngle = viewAngel * 0.5f;
+        for (int i = 0; i < count; i++)
         {
-            Transform target = targetInViewRadius[i].transform;
-            Vector3 dirToTarget = (target.position - transform.position).normalized;
-            if (Vector3.Angle(transform.forward, dirToTarget) < viewAngel / 2)
+            var target = overlapBuffer[i].transform;
+            var offset = target.position - transform.position;
+            var distance = offset.magnitude;
+            var dirToTarget = distance > 0.0001f ? offset / distance : transform.forward;
+            if (Vector3.Angle(transform.forward, dirToTarget) < halfAngle)
             {
-                float disToTarget = Vector3.Distance(transform.position, target.position);
-                if (!Physics.Raycast(transform.position, dirToTarget, disToTarget, obstacleMask))
+                if (!Physics.Raycast(transform.position, dirToTarget, distance, obstacleMask))
                 {
-
-                    if (isspeed )
-                    {
+                    if (isspeed)
                         StartCoroutine(SpeedSlow());
-                    }
 
-                    if (gameObject.tag == "findemnemy" && choosed)
+                    if (CompareTag("findemnemy") && choosed)
                     {
                         choosed = false;
-                        gameObject.GetComponent<BulletFind>().Target = target.gameObject;
+                        if (bulletFind != null)
+                            bulletFind.Target = target.gameObject;
                     }
-                   
-                   
                 }
-                   
             }
         }
     }
 
-    bool choosed = true;
-
-    bool isspeed = true;
     IEnumerator SpeedSlow()
     {
         isspeed = false;
         for (int i = 0; i < 10; i++)
         {
-            yield return new WaitForSeconds(0.1f);
-            gameObject.GetComponent<Rigidbody>().linearVelocity = gameObject.GetComponent<Rigidbody>().linearVelocity * 0.7f; 
+            yield return SlowWait;
+            if (rb != null)
+                rb.linearVelocity *= 0.7f;
         }
-
     }
-
-    public Vector3 DirFromAngel(float angelInDegree, bool angdelInGlobal)
-    {
-        if (!angdelInGlobal)
-        {
-            angelInDegree += transform.eulerAngles.y;
-        }
-        return new Vector3(Mathf.Sin(angelInDegree * Mathf.Deg2Rad), 0, Mathf.Cos(angelInDegree * Mathf.Deg2Rad));
-    }
-
-
 }

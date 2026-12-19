@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace TreadShred.Analytics
 {
@@ -24,13 +25,14 @@ namespace TreadShred.Analytics
 
         public static AnalyticsEvent MissionStart(int mission, string tier)
         {
-            return Event("mission_start", ("mission", (long)mission), ("tier", tier));
+            // Logged as string so GA4's customEvent:mission dimension populates (GA4 ignores int64 for custom dimensions).
+            return Event("mission_start", ("mission", mission.ToString(CultureInfo.InvariantCulture)), ("tier", tier));
         }
 
         public static AnalyticsEvent MissionEnd(int mission, string tier, bool won, double durationSeconds, int coinsAwarded)
         {
-            return Event("mission_end", ("mission", (long)mission), ("tier", tier), ("result", won ? "win" : "loss"),
-                ("duration_seconds", durationSeconds), ("coins_awarded", (long)coinsAwarded));
+            return Event("mission_end", ("mission", mission.ToString(CultureInfo.InvariantCulture)), ("tier", tier),
+                ("result", won ? "win" : "loss"), ("duration_seconds", durationSeconds), ("coins_awarded", (long)coinsAwarded));
         }
 
         public static AnalyticsEvent UpgradePurchased(string track, int level, int coinsSpent, int gemsSpent)
@@ -46,7 +48,8 @@ namespace TreadShred.Analytics
 
         public static AnalyticsEvent OfferAccepted(string offer, int gemsSpent, bool packBought)
         {
-            return Event("offer_accepted", ("offer", offer), ("gems_spent", (long)gemsSpent), ("pack_bought", packBought ? 1L : 0L));
+            // pack_bought is a GA4 custom dimension, which only reads string parameter values.
+            return Event("offer_accepted", ("offer", offer), ("gems_spent", (long)gemsSpent), ("pack_bought", packBought ? "1" : "0"));
         }
 
         public static AnalyticsEvent GemPackPurchased(string productId, double price, string currency, string transactionId)

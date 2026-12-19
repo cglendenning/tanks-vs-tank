@@ -20,7 +20,7 @@ namespace TreadShred.Screens.Tests
         private static PlayerProgression Progression => (PlayerProgression)Progress.Progression;
 
         // Every turret on the map: tanks with health (EmnemyRed) and one-hit targets.
-        private static Component[] Enemies() => UnityEngine.Object.FindObjectsByType<BulletEmnemy>(FindObjectsSortMode.None).Where(e => ((Behaviour)e).enabled).ToArray();
+        private static Component[] Enemies() => UnityEngine.Object.FindObjectsByType<BulletEnemy>(FindObjectsSortMode.None).Where(e => ((Behaviour)e).enabled).ToArray();
 
         private static int Remaining()
         {
@@ -52,7 +52,7 @@ namespace TreadShred.Screens.Tests
                 var turret = Enemies().FirstOrDefault();
                 if (turret == null)
                     yield break;
-                var tank = turret.GetComponent<EmnemyRed>();
+                var tank = turret.GetComponent<EnemyRed>();
                 if (tank != null)
                     tank.DeadPlayer(10000);
                 else
@@ -168,7 +168,7 @@ namespace TreadShred.Screens.Tests
                 foreach (var (tier, hits) in tiers)
                 {
                     yield return Play(tier);
-                    var target = Enemies().First(e => e.GetComponent<EmnemyRed>() == null).gameObject;
+                    var target = Enemies().First(e => e.GetComponent<EnemyRed>() == null).gameObject;
                     for (var shell = 1; shell < hits; shell++)
                         Assert.IsTrue((bool)TreadShredTargetHealth.Survives(target), tier + ": shell " + shell + " leaves it standing");
                     Assert.IsFalse((bool)TreadShredTargetHealth.Survives(target), tier + ": shell " + hits + " destroys it");
@@ -191,7 +191,7 @@ namespace TreadShred.Screens.Tests
                 // Hold the tank's view, so only this test sets the enemy off, and let every enemy reload.
                 ((MonoBehaviour)UnityEngine.Object.FindFirstObjectByType<FieldOfView>()).StopAllCoroutines();
                 yield return new WaitForSecondsRealtime(2.5f);
-                var turret = UnityEngine.Object.FindFirstObjectByType<BulletEmnemy>();
+                var turret = UnityEngine.Object.FindFirstObjectByType<BulletEnemy>();
                 var shots = (int)turret.volleyShot;
                 var before = UnityEngine.Object.FindObjectsByType<BulletRed>(FindObjectsSortMode.None).Length;
 

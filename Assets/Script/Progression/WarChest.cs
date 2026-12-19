@@ -99,8 +99,9 @@ namespace TreadShred.Progression
             !askFree && !offeredThisSession && onSale && !alreadyOpen;
 
         /// <summary>D-047-AC-08, D-050-AC-01: once the player has seen it, every result screen offers it while it is on
-        /// sale, outside the ask-free start.</summary>
-        public static bool ShowsOnResultScreen(bool askFree, bool onSale, bool seen) => !askFree && onSale && seen;
+        /// sale, outside the ask-free start, unless the free War Chest arrived on this screen (D-047-AC-07).</summary>
+        public static bool ShowsOnResultScreen(bool askFree, bool onSale, bool seen, bool freeArrived = false) =>
+            !askFree && onSale && seen && !freeArrived;
 
         /// <summary>D-047-AC-02: a bought War Chest has run out once every supply track it fills is empty.</summary>
         public static bool HasRunOut(IReadOnlyList<int> supply)

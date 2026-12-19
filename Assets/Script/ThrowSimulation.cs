@@ -3,174 +3,85 @@ using System.Collections;
 
 public class ThrowSimulation : MonoBehaviour
 {
-    //Mục tiêu bắn
+    private static readonly Quaternion ExplosionRotation = Quaternion.Euler(-90f, 0f, 0f);
+
     public Transform Target;
     public float firingAngle = 45.0f;
     public float gravity = 9.8f;
-
-    //Viên đạn
     public Transform Projectile;
-    //Điểm bắn
     public Transform myTransform;
+    public float timecount;
+    public float timedelay;
+    public GameObject PrefabExplosionBullet;
+    public GameObject Bullet;
 
-   
+    private BoxCollider selfCollider;
+    private BoxCollider targetCollider;
+
     void Start()
     {
-       
+        selfCollider = GetComponent<BoxCollider>();
+        if (Target != null)
+            targetCollider = Target.GetComponent<BoxCollider>();
     }
-
-   public float timecount;
-   public float timedelay;
-
 
     void Update()
     {
-        
-        if (gameObject.tag != "player")
+        if (CompareTag("player") || Target == null)
+            return;
+
+        if (selfCollider == null)
+            selfCollider = GetComponent<BoxCollider>();
+        if (targetCollider == null)
+            targetCollider = Target.GetComponent<BoxCollider>();
+
+        if (selfCollider != null && selfCollider.enabled && targetCollider != null && targetCollider.enabled)
         {
-            if (Target)
+            timecount += Time.deltaTime;
+            if (timecount > timedelay)
             {
-                if (gameObject.GetComponent<BoxCollider>().enabled)
-                {
-                    if (Target.GetComponent<BoxCollider>().enabled)
-                    {
-                        timecount += Time.deltaTime;
-                        if (timecount > timedelay)
-                        {
-                            timecount = 0f;
-                            StartCoroutine(SimulateProjectile2());
-                        }
-                    }
-                }
+                timecount = 0f;
+                StartCoroutine(SimulateProjectile2());
             }
-           
         }
-
-        
     }
 
-  
-  
-   public void Call()
+    public void CallFromPlayer(Vector3 target)
     {
-        
-            StartCoroutine(SimulateProjectile());
-       
+        Target.position = target;
+        StartCoroutine(SimulateProjectile2());
     }
-   
-   public void CallFromPlayer(Vector3 target)
-   {
 
-       Target.position = target;
-
-       StartCoroutine(SimulateProjectile2());
-
-   }
-
-
-
-    public GameObject PrefabExplosionBullet;
-
-    IEnumerator SimulateProjectile()
-    {
-      
-        Projectile.gameObject.SetActive(true);
-        // Short delay added before Projectile is thrown
-        //Projectile.SetParent(null);
-        //Projectile.SetParent(null);
-        //-0.092
-       
-        // Move projectile to the position of throwing object + add some offset if needed.
-        Projectile.position = myTransform.position;
-       
-        // Calculate distance to target
-        float target_Distance = Vector3.Distance(Projectile.position, Target.position);
-
-        // Calculate the velocity needed to throw the object to the target at specified angle.
-        float projectile_Velocity = target_Distance / (Mathf.Sin(2 * firingAngle * Mathf.Deg2Rad) / gravity);
-
-        // Extract the X  Y componenent of the velocity
-        float Vx = Mathf.Sqrt(projectile_Velocity) * Mathf.Cos(firingAngle * Mathf.Deg2Rad);
-        float Vy = Mathf.Sqrt(projectile_Velocity) * Mathf.Sin(firingAngle * Mathf.Deg2Rad);
-
-        // Calculate flight time.
-        float flightDuration = target_Distance / Vx;
-
-        // Rotate projectile to face the target.
-        Projectile.rotation = Quaternion.LookRotation(Target.position - Projectile.position);
-
-        float elapse_time = 0;
-    
-      //  Projectile.gameObject.SetActive(true);
-        while (elapse_time < flightDuration)
-        {
-            Projectile.Translate(0,  (Vy - (gravity * elapse_time)) * Time.deltaTime, Vx * Time.deltaTime);
-
-            elapse_time +=  Time.deltaTime;
-
-            yield return null;
-        }
-
-        Projectile.gameObject.SetActive(false);
-
-        Instantiate(PrefabExplosionBullet, Projectile.gameObject.transform.position + new Vector3(0f,2f,0f), Quaternion.Euler(-90, 0, 0));
-    }
-   
-    // Bắn đạn Destroy và Sinh ra
-
-    public GameObject Bullet;
     IEnumerator SimulateProjectile2()
     {
+        var shell = Instantiate(Bullet, transform.position, Quaternion.identity);
+        shell.SetActive(true);
+        shell.transform.position = myTransform.position;
 
-        GameObject BulletDestroy = Instantiate(Bullet, transform.position, Quaternion.identity) as GameObject;
-    
-        BulletDestroy.gameObject.SetActive(true);
-        // Short delay added before Projectile is thrown
-        //Projectile.SetParent(null);
-        //Projectile.SetParent(null);
-        //-0.092
+        var targetDistance = Vector3.Distance(shell.transform.position, Target.position);
+        var projectileVelocity = targetDistance / (Mathf.Sin(2f * firingAngle * Mathf.Deg2Rad) / gravity);
+        var vx = Mathf.Sqrt(projectileVelocity) * Mathf.Cos(firingAngle * Mathf.Deg2Rad);
+        var vy = Mathf.Sqrt(projectileVelocity) * Mathf.Sin(firingAngle * Mathf.Deg2Rad);
+        var flightDuration = targetDistance / vx;
 
-        // Move projectile to the position of throwing object + add some offset if needed.
-        BulletDestroy.transform.position = myTransform.position;
+        shell.transform.rotation = Quaternion.LookRotation(Target.position - shell.transform.position);
 
-        // Calculate distance to target
-        float target_Distance = Vector3.Distance(BulletDestroy.transform.position, Target.position);
-
-        // Calculate the velocity needed to throw the object to the target at specified angle.
-        float projectile_Velocity = target_Distance / (Mathf.Sin(2 * firingAngle * Mathf.Deg2Rad) / gravity);
-
-        // Extract the X  Y componenent of the velocity
-        float Vx = Mathf.Sqrt(projectile_Velocity) * Mathf.Cos(firingAngle * Mathf.Deg2Rad);
-        float Vy = Mathf.Sqrt(projectile_Velocity) * Mathf.Sin(firingAngle * Mathf.Deg2Rad);
-
-        // Calculate flight time.
-        float flightDuration = target_Distance / Vx;
-
-        // Rotate projectile to face the target.
-        BulletDestroy.transform.rotation = Quaternion.LookRotation(Target.position - BulletDestroy.transform.position);
-
-        float elapse_time = 0;
-
-        //  Projectile.gameObject.SetActive(true);
-        while (elapse_time < flightDuration && BulletDestroy != null)
+        var elapsed = 0f;
+        while (elapsed < flightDuration && shell != null)
         {
-            BulletDestroy.transform.Translate(0, (Vy - (gravity * elapse_time)) * Time.deltaTime, Vx * Time.deltaTime);
-
-            elapse_time += Time.deltaTime;
+            shell.transform.Translate(0f, (vy - gravity * elapsed) * Time.deltaTime, vx * Time.deltaTime);
+            elapsed += Time.deltaTime;
             yield return null;
         }
 
-        if (BulletDestroy == null)
+        if (shell == null)
             yield break;
 
-        var explosionPosition = BulletDestroy.transform.position + new Vector3(0f, 2f, 0f);
-        Destroy(BulletDestroy);
+        var explosionPosition = shell.transform.position + new Vector3(0f, 2f, 0f);
+        Destroy(shell);
         if (MusicManager.instance != null)
             MusicManager.instance.ExplosionTank();
         if (PrefabExplosionBullet != null)
-            Instantiate(PrefabExplosionBullet, explosionPosition, Quaternion.Euler(-90, 0, 0));
-       
+            Instantiate(PrefabExplosionBullet, explosionPosition, ExplosionRotation);
     }
-   
-
 }

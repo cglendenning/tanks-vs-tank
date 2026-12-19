@@ -17,20 +17,13 @@ public class LoadLv : MonoBehaviour {
 
     private void LateUpdate()
     {
-        // Animator states from the legacy settings screen used to keep
-        // writing the obsolete Control position after the transition ended.
-        // Keep the command layout authoritative whenever the actual start
-        // screen is visible, while leaving the settings/stats overlays free
-        // to animate normally.
         if (ShouldEnforceStartScreenLayout())
             RestoreStartScreenLayout();
     }
 
     void Start()
     {
-       // PlayerPrefs.DeleteAll();
         instance = this;
-        // D-035-AC-01: a first-time player's first launch opens straight into mission 1.
         if (TreadShredFirstMinute.TakeInstantStart())
         {
             ManagerScore.BeginNewRun();
@@ -103,22 +96,8 @@ public class LoadLv : MonoBehaviour {
           
         }
 
-        //if (PlayerPrefs.GetFloat("Vibrate") == 0)
-        //{
-        //    isrung = false;
-        //}
-        //else
-        //{
-        //    isrung = true;
-        //}
-
-        
-
-        // Start each fresh command-deck session at the authored full level so
-        // nothing that paused or faded the global listener earlier can leave
-        // launch audio quiet or paused.
-        AudioListener.pause = false;
-        AudioListener.volume = 1f;
+        AudioListener.pause = Application.isBatchMode;
+        AudioListener.volume = Application.isBatchMode ? 0f : 1f;
 
         if (isSoundStart == false)
         {
@@ -126,16 +105,11 @@ public class LoadLv : MonoBehaviour {
                 Outgame.Play();
         }
 
-        // The settings animator can leave the legacy Control container with
-        // its old 100x100 layout after a round trip. Reassert the command
-        // layout once the scene is live so the three start-screen controls
-        // never collapse onto one another.
         RestoreStartScreenLayout();
         RestoreSettingsInteractivity();
         if (PanelStart != null)
             TreadShredUi.KeepLabelsUpright(PanelStart.GetComponentInParent<Canvas>().rootCanvas.transform);
 
-        // Upgrade shop entry (D-017) and tier choice on mission select (D-019).
         var font = TreadShredUi.FindFont(PanelStart);
         if (PanelStart != null)
         {
@@ -143,25 +117,21 @@ public class LoadLv : MonoBehaviour {
                 new Vector2(320f, 96f), 34, font, Upgrades);
             commandButtons.Add(upgrades.gameObject);
             var rect = (RectTransform)upgrades.transform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.86f, 0.50f);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.86f, 0.48f);
 
-            // Platform leaderboard (D-032).
             if (TreadShredLeaderboard.Available)
             {
                 var leaderboard = TreadShredUi.CreateButton("LEADERBOARD", (RectTransform)PanelStart.transform, Vector2.zero,
                     new Vector2(360f, 96f), 34, font, OpenLeaderboard);
                 commandButtons.Add(leaderboard.gameObject);
                 var boardRect = (RectTransform)leaderboard.transform;
-                boardRect.anchorMin = boardRect.anchorMax = new Vector2(0.86f, 0.64f);
+                boardRect.anchorMin = boardRect.anchorMax = new Vector2(0.86f, 0.66f);
             }
         }
-        // D-019-AC-03: the tier comes from the mission number; D-019-AC-04: after Mission 120, say the campaign is cleared.
         TreadShredCampaign.ShowClearedIfDue(font);
-        // D-037-AC-04: and on reaching the start screen (after the first launch's straight-into-battle start, D-035).
         TreadShredStarterOffer.ShowIfOnSale(font);
     }
 
-    // UPGRADES and LEADERBOARD; hidden while the stats view is open so they never cover its lines.
     private readonly System.Collections.Generic.List<GameObject> commandButtons = new System.Collections.Generic.List<GameObject>();
 
     private void ShowCommandButtons(bool visible)
@@ -173,7 +143,6 @@ public class LoadLv : MonoBehaviour {
         }
     }
 
-    // D-032: the in-game leaderboard screen (or Apple's sign-in first).
     public void OpenLeaderboard()
     {
         TreadShredLeaderboardPanel.OpenFrom(TreadShredUi.FindFont(PanelStart));
@@ -219,42 +188,6 @@ public class LoadLv : MonoBehaviour {
         PanelMenu.SetActive(true);
     }
 
-
-    public void OpenUrl(int index)
-    {
-
-        switch (index)
-        {
-            case 1:
-                Application.OpenURL("https://www.facebook.com/Pet-Subway-Surfers-1184371881583532/");
-                 break;
-            case 2:
-                 Application.OpenURL("https://plus.google.com/u/0/communities/118128855802044421559");
-                 break;
-            default:
-                break;
-        }
-      
-    }
-
-    //public bool isrung;
-
-    //public void Rung()
-    //{
-    //    if (isrung == false)
-    //    {
-    //        if (Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer)
-    //        {
-    //            if (GUI.Button(new Rect(0, 10, 100, 32), "Vibrate!"))
-    //                Handheld.Vibrate();
-    //        }
-    //    }
-        
-      
-    //}
-
-    // Opens the full-screen settings panel; it replaces the legacy animated
-    // OptionPanel, which overlapped the start screen and had no clear exit.
     public void Option()
     {
         if (settingsPanel == null)
@@ -274,12 +207,6 @@ public class LoadLv : MonoBehaviour {
 
     private IEnumerator RestoreStartScreenLayoutAfterSettings()
     {
-        // OptionBack contains legacy RectTransform keys for the old 100x100
-        // Control layout. Reapplying the layout only once is racy: on some
-        // devices the animator writes those keys after the old 0.45 second
-        // delay. Hold the corrected layout through the full transition and
-        // one settled frame so Settings can never collapse the command
-        // controls or hide Start Mission.
         for (var i = 0; i < 24; i++)
         {
             RestoreStartScreenLayout();
@@ -312,9 +239,9 @@ public class LoadLv : MonoBehaviour {
             controlRect.localScale = Vector3.one;
         }
 
-        RestoreStartControl(control.Find("Option"), new Vector2(0.20f, 0.16f), 146f);
+        RestoreStartControl(control.Find("Option"), new Vector2(0.20f, 0.21f), 164f);
         RestoreStartControl(control.Find("Stats"), new Vector2(0.50f, 0.10f), 108f);
-        RestoreStartControl(control.Find("Play"), new Vector2(0.80f, 0.16f), 146f);
+        RestoreStartControl(control.Find("Play"), new Vector2(0.80f, 0.22f), 186f);
     }
 
     private void RestoreSettingsInteractivity()
@@ -401,7 +328,6 @@ public class LoadLv : MonoBehaviour {
         ShowCommandButtons(false);
         anim.SetTrigger("Static");
 
-        // HIGH SCORE, the best SCORE ever (D-032-AC-01); the service rank follows it.
         int TotalHighScore = TreadShredScores.HighScore;
 
         ScoreStatic.text = ScoreRules.HighScoreLine(TotalHighScore, false);
@@ -435,8 +361,6 @@ public class LoadLv : MonoBehaviour {
         anim.SetTrigger("StaticBack");
     }
 
-    // Saved settings use 0 for on (and 0 for the follow camera); the legacy
-    // on/off icons are kept in step so either panel shows the same state.
     public bool SoundEnabled { get { return PlayerPrefs.GetFloat("Sound") == 0; } }
     public bool MusicEnabled { get { return PlayerPrefs.GetFloat("Music") == 0; } }
     public bool VibrationEnabled { get { return PlayerPrefs.GetFloat("Vibrate") == 0; } }

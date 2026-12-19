@@ -48,7 +48,7 @@ namespace TreadShred.Screens.Tests
                     "the hint is fully on screen");
 
                 var bulletsBefore = GameObject.FindGameObjectsWithTag("bulletemnemy").Length;
-                foreach (var gun in Object.FindObjectsByType<BulletEmnemy>(FindObjectsSortMode.None))
+                foreach (var gun in Object.FindObjectsByType<BulletEnemy>(FindObjectsSortMode.None))
                     gun.BulletPlayer();
                 yield return null;
                 Assert.Greater(GameObject.FindGameObjectsWithTag("bulletemnemy").Length, bulletsBefore, "the enemies fire back on the first play");

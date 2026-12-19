@@ -19,7 +19,7 @@ namespace TreadShred.Progression.Tests
             Assert.IsTrue(TierCombat.NextWaveDue(1, 1, 1), "a lone enemy brings the next wave when it falls");
             Assert.IsFalse(TierCombat.NextWaveDue(6, 6, 0), "no waves left");
             StringAssert.Contains("TreadShredWaves.EnemyDestroyed();\n        Victory();", Script("ManagerScore/ManagerScore.cs"), "waves before the count drops");
-            foreach (var killer in new[] { "Emnemy/EmnemyRed.cs", "Bullet/Bullet3.cs", "Bullet/BulletVong.cs", "Bullet/BulletFind.cs" })
+            foreach (var killer in new[] { "Enemy/EnemyRed.cs", "Bullet/Bullet3.cs", "Bullet/BulletVong.cs", "Bullet/BulletFind.cs" })
                 StringAssert.DoesNotContain("ManagerScore.instance.Victory();", Script(killer).Replace("//", "#"), killer + " counts kills through EnemyKilled");
             StringAssert.Contains("TreadShredWaves.Begin(this);", Script("ManagerScore/ManagerScore.cs"));
         }
@@ -32,7 +32,7 @@ namespace TreadShred.Progression.Tests
             Assert.AreEqual((1f, 1f), (TierCombat.For(DifficultyTier.Recruit).SightRange, TierCombat.For(DifficultyTier.Recruit).ShellSpeed));
             StringAssert.Contains("viewRadius *= TreadShred.Progression.TierCombat.For(TreadShredProgress.Ensure().SelectedTier).SightRange;",
                 Script("Player/FieldOfView.cs").Replace("\r\n", "\n"));
-            StringAssert.Contains("var speed = 15f * combat.ShellSpeed;", Script("Emnemy/BulletEmnemy.cs"));
+            StringAssert.Contains("var speed = 15f * combat.ShellSpeed;", Script("Enemy/BulletEnemy.cs"));
         }
 
         [Test(Description = "D-046-AC-03: only Elite enemies lead their shots, aiming where a moving tank will be when the shell arrives")]
@@ -68,7 +68,7 @@ namespace TreadShred.Progression.Tests
                 Enumerable.Range(0, 5).Select(TierCombat.VolleyWeapon));
             foreach (var shell in new[] { "BulletEmnemy", "BulletRed", "BulletFindPlayer" })
                 Assert.IsNotNull(Resources.Load<GameObject>("EnemyShells/" + shell), shell + " loads on any map");
-            var fire = Script("Emnemy/BulletEmnemy.cs");
+            var fire = Script("Enemy/BulletEnemy.cs");
             StringAssert.Contains("Fire(TierCombat.VolleyWeapon(volleyShot++), combat);", fire);
             StringAssert.Contains("TreadShredEnemyShells.Fired(shell);", fire, "a revive clears volley shells too (D-020-AC-07)");
         }

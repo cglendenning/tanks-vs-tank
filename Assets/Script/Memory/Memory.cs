@@ -4,8 +4,8 @@ using System.Collections.Generic;
 using UnityEngine.UI;
 using TreadShred.Progression;
 
-public class Memory : MonoBehaviour {
-
+public class Memory : MonoBehaviour
+{
     public static Memory instance;
 
     public GameObject GetButtonLev;
@@ -14,7 +14,6 @@ public class Memory : MonoBehaviour {
     public Text RankingTextButton;
 
     public List<GameObject> ListButton = new List<GameObject>();
-
     public List<GameObject> ListImageWhite = new List<GameObject>();
     public List<GameObject> ListImageBlack = new List<GameObject>();
 
@@ -22,25 +21,43 @@ public class Memory : MonoBehaviour {
 
     private const float LabelInset = 40f;
     private const float IconGap = 20f;
-    // D-041: the play arrow in the selected row; 110 units is about 44 points on the smallest supported phone.
-    private const float RowPlaySize = 110f;
+    private const float RowPlaySize = 144f;
     private const float RowPlayMargin = 8f;
-    private const float RowPlayGap = 12f;
 
-    // The medal or lock sits at the right end of each mission button; the label fills the rest and
-    // shrinks to fit, so the icon never covers it and it never runs past the button.
+    private static float RowPlayExtent(Transform button)
+    {
+        var height = ((RectTransform)button).rect.height;
+        return height > 0f ? Mathf.Min(RowPlaySize, height - 8f) : RowPlaySize;
+    }
+
+    private static float RowPlayCentre(Transform button) =>
+        ((RectTransform)button).rect.width / 2f - RowPlayMargin - RowPlayExtent(button) / 2f;
+
+    private static void CenterRowIcons(Transform button)
+    {
+        var medal = button.Find("Medel") as RectTransform;
+        if (medal == null)
+            return;
+        medal.anchorMin = medal.anchorMax = medal.pivot = new Vector2(0.5f, 0.5f);
+        medal.anchoredPosition = Vector2.zero;
+        var iconX = RowPlayCentre(button);
+        foreach (RectTransform icon in medal)
+        {
+            icon.anchorMin = icon.anchorMax = icon.pivot = new Vector2(0.5f, 0.5f);
+            icon.anchoredPosition = new Vector2(iconX, 0f);
+        }
+    }
+
     private static void KeepLabelClearOfMedal(Transform button)
     {
         var label = button.Find("Text") as RectTransform;
         var medal = button.Find("Medel");
         if (label == null || medal == null)
             return;
-        var iconLeft = float.MaxValue;
+        var playLeft = RowPlayCentre(button) - RowPlayExtent(button) / 2f;
+        var iconLeft = playLeft;
         foreach (RectTransform icon in medal)
             iconLeft = Mathf.Min(iconLeft, icon.anchoredPosition.x - icon.rect.width * icon.pivot.x);
-        if (iconLeft == float.MaxValue)
-            return;
-        // Medel is centred on the button, so icon positions are measured from the button's centre.
         var halfWidth = ((RectTransform)button).rect.width / 2f;
         label.anchorMin = Vector2.zero;
         label.anchorMax = Vector2.one;
@@ -48,7 +65,6 @@ public class Memory : MonoBehaviour {
         label.offsetMax = new Vector2(iconLeft - halfWidth - IconGap, 0f);
     }
 
-    // D-041: every row label on one line at one size: the largest at which the longest label fits beside its medal.
     private void FitRowLabels()
     {
         var labels = new List<Text>();
@@ -75,109 +91,69 @@ public class Memory : MonoBehaviour {
         }
     }
 
-    // D-041: the play arrow takes the right end of the selected row, so every row's medal or lock sits just left of
-    // that slot and the rows line up whichever one is selected.
-    private static void MakeRoomForPlay(Transform button)
+    void Start()
     {
-        var medal = button.Find("Medel");
-        if (medal == null)
-            return;
-        var playLeft = RowPlayCentre(button) - RowPlaySize / 2f;
-        foreach (RectTransform icon in medal)
-            icon.anchoredPosition = new Vector2(playLeft - RowPlayGap - icon.rect.width * (1f - icon.pivot.x), icon.anchoredPosition.y);
-    }
-
-    // Medel and the arrow are centred on the button, so x is measured from the button's centre.
-    private static float RowPlayCentre(Transform button) =>
-        ((RectTransform)button).rect.width / 2f - RowPlayMargin - RowPlaySize / 2f;
-
-	// Use this for initialization
-	void Start () {
-     
         instance = this;
         BuildCampaignRows();
 
-        HightScoreTextButton.text = TreadShred.Progression.ScoreRules.HighScoreLine(TreadShredScores.HighScore, false);
-        LevelTextButton.text = "MISSION: " + 1.ToString();
-        switch ((int)(PlayerPrefs.GetFloat("Lv" + 1.ToString())))
-        {
+        HightScoreTextButton.text = ScoreRules.HighScoreLine(TreadShredScores.HighScore, false);
+        LevelTextButton.text = "MISSION: 1";
+        RankingTextButton.text = MissionCleared(1) ? "MEDAL: GOLD" : "MEDAL: UNRANKED";
 
-            case 3:
-                RankingTextButton.text = "MEDAL: GOLD";
-                break;
-            case 2:
-                RankingTextButton.text = "MEDAL: SILVER";
-                break;
-            case 1:
-                RankingTextButton.text = "MEDAL: BRONZE";
-                break;
-            case 0:
-                RankingTextButton.text = "MEDAL: UNRANKED";
-                break;
-            default:
-                break;
-        }
-
+        var prefsChanged = false;
         for (int i = 0; i < ListButton.Count; i++)
         {
-            // Gán thứ tự Level
-            ListButton[i].gameObject.transform.GetChild(2).gameObject.GetComponent<Text>().text = "MISSION" + " " + (i + 1);
+            var missionNumber = i + 1;
+            ListButton[i].transform.GetChild(2).GetComponent<Text>().text = "MISSION " + missionNumber;
+            ListImageWhite.Add(ListButton[i].transform.GetChild(0).gameObject);
+            ListImageBlack.Add(ListButton[i].transform.GetChild(1).gameObject);
 
-            //Tạo 2 list ảnh trắng đen của Button;
-
-            ListImageWhite.Add(ListButton[i].gameObject.transform.GetChild(0).gameObject);
-            ListImageBlack.Add(ListButton[i].gameObject.transform.GetChild(1).gameObject);
-
-            //Kiểm tra xem đã có key lưu medel chưa
-            if (PlayerPrefs.HasKey("Lv" + (i + 1).ToString()) == false)
+            var levelKey = "Lv" + missionNumber;
+            if (!PlayerPrefs.HasKey(levelKey))
             {
-                PlayerPrefs.SetFloat("Lv" + (i + 1).ToString(), 0);
-                PlayerPrefs.Save();
+                PlayerPrefs.SetFloat(levelKey, 0);
+                prefsChanged = true;
+            }
+            var scoreKey = "Lvs" + missionNumber;
+            if (!PlayerPrefs.HasKey(scoreKey))
+            {
+                PlayerPrefs.SetFloat(scoreKey, 0);
+                prefsChanged = true;
             }
 
-            //Kiểm tra xem đã có key lưu score chưa
-
-            if (PlayerPrefs.HasKey("Lvs" + (i + 1).ToString()) == false)
-            {
-                PlayerPrefs.SetFloat("Lvs" + (i + 1).ToString(), 0);
-                PlayerPrefs.Save();
-            }     
-
-
-            // D-019: medals per campaign mission; the lock follows the in-order campaign rule.
-            var medal = (int)PlayerPrefs.GetFloat("Lv" + (i + 1));
+            var cleared = MissionCleared(missionNumber);
             var icons = ListButton[i].transform.GetChild(3);
-            icons.GetChild(3).gameObject.SetActive(medal == 3);
-            icons.GetChild(2).gameObject.SetActive(medal == 2);
-            icons.GetChild(1).gameObject.SetActive(medal == 1);
-            icons.GetChild(0).gameObject.SetActive(!MissionUnlocked(i + 1));
+            icons.GetChild(3).gameObject.SetActive(cleared);
+            icons.GetChild(2).gameObject.SetActive(false);
+            icons.GetChild(1).gameObject.SetActive(false);
+            icons.GetChild(0).gameObject.SetActive(!MissionUnlocked(missionNumber));
         }
+        if (prefsChanged)
+            PlayerPrefs.Save();
 
-        // D-041: the play arrow lives in the selected row; the big one at the bottom and its MISSION: n label go.
         var bottomPlay = LevelTextButton.transform.parent.Find("Play");
         rowPlay = Instantiate(bottomPlay.gameObject, ListButton[0].transform).GetComponent<RectTransform>();
         rowPlay.name = "Play";
         rowPlay.anchorMin = rowPlay.anchorMax = rowPlay.pivot = new Vector2(0.5f, 0.5f);
-        rowPlay.sizeDelta = new Vector2(RowPlaySize, RowPlaySize);
+        var playExtent = RowPlayExtent(ListButton[0].transform);
+        rowPlay.sizeDelta = new Vector2(playExtent, playExtent);
         rowPlay.anchoredPosition = new Vector2(RowPlayCentre(ListButton[0].transform), 0f);
         rowPlay.localScale = Vector3.one;
+        var playImage = rowPlay.GetComponent<Image>();
+        if (playImage != null)
+            playImage.preserveAspect = true;
         bottomPlay.gameObject.SetActive(false);
         LevelTextButton.gameObject.SetActive(false);
-        // After the loop above numbers the rows, so the longest real label sets the size.
         FitRowLabels();
         Select(NextMission());
-	}
+    }
 
     public void ChooseLevel(Text levelplay)
     {
-
         if (AutuScroll.instance.ismove == false)
-        {
             AutuScroll.instance.ismove = true;
-        }
 
         var mission = int.Parse(levelplay.text.Substring(8));
-        // D-041: a second tap on the selected row plays it, as its arrow does.
         if (mission == indexsence)
         {
             PlayLevel();
@@ -186,7 +162,6 @@ public class Memory : MonoBehaviour {
         Select(mission);
     }
 
-    // D-041: selecting a mission lights its row and moves the play arrow into it; a locked mission cannot be selected.
     private void Select(int mission)
     {
         var row = ListButton[mission - 1].transform;
@@ -195,14 +170,18 @@ public class Memory : MonoBehaviour {
         LevelChoosed = indexsence = mission;
         for (int i = 0; i < ListButton.Count; i++)
         {
-            ListImageWhite[i].SetActive(i == mission - 1);
-            ListImageBlack[i].SetActive(i != mission - 1);
+            var isSelected = i == mission - 1;
+            ListImageWhite[i].SetActive(isSelected);
+            ListImageBlack[i].SetActive(!isSelected);
+            var medal = ListButton[i].transform.Find("Medel");
+            if (medal != null)
+                medal.gameObject.SetActive(!isSelected);
         }
         rowPlay.SetParent(row, false);
+        rowPlay.anchoredPosition = new Vector2(RowPlayCentre(row), 0f);
         rowPlay.SetAsLastSibling();
     }
 
-    // D-041: the list opens on the mission to play next, of all 120 (D-019).
     private int NextMission()
     {
         var progression = TreadShredProgress.Ensure().Progression;
@@ -211,18 +190,19 @@ public class Memory : MonoBehaviour {
             mission => progression.IsCleared(Campaign.TierOf(mission), Campaign.MapOf(mission)));
     }
 
-    // D-019-AC-01: in order across all 120; a mission cleared before progress was synced still counts by its medal.
+    private static bool MissionCleared(int number)
+    {
+        var progression = TreadShredProgress.Ensure().Progression;
+        return progression.IsCleared(Campaign.TierOf(number), Campaign.MapOf(number))
+            || PlayerPrefs.GetFloat("Lv" + number) > 0f;
+    }
+
     private static bool MissionUnlocked(int number)
     {
         var progression = TreadShredProgress.Ensure().Progression;
-        return Campaign.IsUnlocked(number,
-            mission => progression.IsCleared(Campaign.TierOf(mission), Campaign.MapOf(mission))
-                || PlayerPrefs.GetFloat("Lv" + mission) > 0f,
-            progression.IsUnlocked);
+        return Campaign.IsUnlocked(number, MissionCleared, progression.IsUnlocked);
     }
 
-    // D-019-AC-03: all 120 missions, two to a row in reading order, under a full-width header for each tier. The scene
-    // holds the first 40 rows; the rest are copies of the first.
     private void BuildCampaignRows()
     {
         var grid = GetButtonLev.GetComponent<GridLayoutGroup>();
@@ -247,12 +227,11 @@ public class Memory : MonoBehaviour {
             var row = rows[number - 1];
             row.transform.SetSiblingIndex(sibling++);
             ListButton.Add(row);
-            MakeRoomForPlay(row.transform);
+            CenterRowIcons(row.transform);
             KeepLabelClearOfMedal(row.transform);
         }
     }
 
-    // A header takes both cells of its grid row: the label spans them, and an empty cell holds the second place.
     private void AddHeader(DifficultyTier tier, Font font, GridLayoutGroup grid, int sibling)
     {
         var parent = (RectTransform)GetButtonLev.transform;
@@ -268,7 +247,6 @@ public class Memory : MonoBehaviour {
         TreadShredUi.CreateRect("Header spacer", parent, Vector2.zero, grid.cellSize, typeof(RectTransform)).SetSiblingIndex(sibling + 1);
     }
 
-    // D-041: the scroll position that brings the selected row to the middle of the list in whole-row steps.
     public float SelectedScrollPosition(ScrollRect scroll)
     {
         var grid = GetButtonLev.GetComponent<GridLayoutGroup>();
@@ -277,7 +255,7 @@ public class Memory : MonoBehaviour {
         var content = scroll.content;
         var rowTop = content.rect.yMax - content.InverseTransformPoint(row.TransformPoint(new Vector3(0f, row.rect.yMax))).y;
         var view = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
-        return TreadShred.Progression.MissionList.ScrollPosition(Mathf.RoundToInt((rowTop - grid.padding.top) / pitch), pitch,
+        return MissionList.ScrollPosition(Mathf.RoundToInt((rowTop - grid.padding.top) / pitch), pitch,
             content.rect.height, view.rect.height);
     }
 
@@ -285,9 +263,9 @@ public class Memory : MonoBehaviour {
     private RectTransform rowPlay;
     private bool launching;
     public GameObject FadeIg;
+
     public void PlayLevel()
     {
-        // D-041: the arrow and a second tap on the selected row both play; a mission launches once.
         if (launching)
             return;
         launching = true;
@@ -300,9 +278,6 @@ public class Memory : MonoBehaviour {
     IEnumerator DelayPlayLevel()
     {
         yield return new WaitForSeconds(1f);
-
-        // D-019: the mission's tier and map, with the promotion first when it is due.
         TreadShredCampaign.Launch(indexsence);
     }
-
 }

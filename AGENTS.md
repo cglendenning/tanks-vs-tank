@@ -40,6 +40,11 @@ Unity batch run, simulator or emulator session, device install or script run:
 - For helper tooling, prefer shell with `jq` or a compiled tool over an interpreter when the work is
   simple; reach for Python only when nothing lighter fits.
 
+## No code comments (owner rule)
+
+- Do not add comments to code, and remove existing comments from code files you touch; rely on clear names and structure instead.
+- Keep a comment only if an existing immutable test explicitly asserts on that exact comment string (unless Craig approves updating that test).
+
 ## Unity editor and build tooling
 
 - The Unity editor is already installed on this Mac. Never download, install,
