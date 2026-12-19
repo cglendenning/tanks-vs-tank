@@ -6,7 +6,6 @@ using UnityEngine.UI;
 
 public class PlayerMoverment : MonoBehaviour
 {
-    private static readonly WaitForSecondsRealtime ShieldPulseWait = new WaitForSecondsRealtime(0.05f);
     private static readonly Quaternion MuzzleRotation = Quaternion.Euler(-90f, 0f, 0f);
 
     public static PlayerMoverment instance;
@@ -496,10 +495,11 @@ public class PlayerMoverment : MonoBehaviour
         if (losing < 0 || Heart[line[losing]] == null)
             yield break;
         var shield = Heart[line[losing]].transform;
-        ShieldPulseWait.Reset();
         for (var step = 0; step < 10; step++)
         {
-            yield return ShieldPulseWait;
+            var waitUntil = Time.realtimeSinceStartup + 0.05f;
+            while (Time.realtimeSinceStartup < waitUntil)
+                yield return null;
             shield.localScale += (step < 5 ? 0.1f : -0.1f) * new Vector3(1f, 1f, 0f);
         }
         ShowShield(Heart[line[losing]], false);
