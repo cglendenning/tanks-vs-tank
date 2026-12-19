@@ -25,7 +25,7 @@ public sealed class TreadShredWaves : MonoBehaviour
     }
 
     private static TreadShredWaves current;
-    private static readonly Collider[] overlapBuffer = new Collider[32];
+    private static readonly Collider[] overlapBuffer = new Collider[128];
 
     private readonly List<WaveTemplate> templates = new List<WaveTemplate>();
     private readonly List<WaveTemplate> waiting = new List<WaveTemplate>();
@@ -113,18 +113,28 @@ public sealed class TreadShredWaves : MonoBehaviour
         {
             var hit = overlapBuffer[i];
             overlapBuffer[i] = null;
-            if (occupied || hit == null || hit.CompareTag("thanh"))
-                continue;
-            if (hit.GetComponentInParent<PlayerMoverment>() != null)
-            {
-                occupied = true;
-                continue;
-            }
-            var turret = hit.GetComponentInParent<BulletEnemy>();
-            if (turret != null && turret.enabled)
+            if (!occupied && IsOccupant(hit))
                 occupied = true;
         }
-        return occupied;
+        if (occupied || count < overlapBuffer.Length)
+            return occupied;
+        var hits = Physics.OverlapBox(entry.BoundsCenter, entry.BoundsHalf, entry.Rotation);
+        for (var i = 0; i < hits.Length; i++)
+        {
+            if (IsOccupant(hits[i]))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsOccupant(Collider hit)
+    {
+        if (hit == null || hit.CompareTag("thanh"))
+            return false;
+        if (hit.GetComponentInParent<PlayerMoverment>() != null)
+            return true;
+        var turret = hit.GetComponentInParent<BulletEnemy>();
+        return turret != null && turret.enabled;
     }
 
     private void OnDestroy()
