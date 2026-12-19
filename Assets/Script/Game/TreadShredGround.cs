@@ -1,12 +1,14 @@
+using System.Collections.Generic;
 using TreadShred.Progression;
 using UnityEngine;
 
-/// <summary>D-039: lays the mission's ground over the arena floor as the mission loads.</summary>
 public static class TreadShredGround
 {
     public const string FloorPath = "Manager/PlaneGround";
 
-    /// <summary>Returns the ground applied (1 to 8), or 0 when the floor or its texture is missing and the scene's floor stays.</summary>
+    private static readonly Dictionary<Material, Material> FloorMaterials = new Dictionary<Material, Material>();
+    private static Texture2D loadedTexture;
+
     public static int Apply(int mission)
     {
         var floor = GameObject.Find(FloorPath);
@@ -25,9 +27,26 @@ public static class TreadShredGround
             return 0;
         }
 
-        var material = renderer.material;
+        var previous = loadedTexture;
+        var material = FloorMaterial(renderer.sharedMaterial);
         material.mainTexture = texture;
         material.mainTextureScale = new Vector2(GroundRules.TilingX, GroundRules.TilingY);
+        renderer.sharedMaterial = material;
+        loadedTexture = texture;
+        if (previous != null && previous != texture)
+            Resources.UnloadAsset(previous);
         return ground;
+    }
+
+    private static Material FloorMaterial(Material source)
+    {
+        if (source == null)
+            return new Material(Shader.Find("Standard")) { enableInstancing = true };
+        if (FloorMaterials.TryGetValue(source, out var cached) && cached != null)
+            return cached;
+        var created = new Material(source) { enableInstancing = true };
+        FloorMaterials[source] = created;
+        FloorMaterials[created] = created;
+        return created;
     }
 }

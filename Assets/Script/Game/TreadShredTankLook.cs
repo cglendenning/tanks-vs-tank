@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 public static class TreadShredTankLook
@@ -12,22 +11,30 @@ public static class TreadShredTankLook
     private static readonly Color KeyLightColor = new Color(0.92f, 0.96f, 1f);
     private const float ShadowSpread = 2.2f;
     private const float ShadowStrength = 0.92f;
+    private static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
 
     private static int tankLayer = -2;
     private static Light keyLight;
+    private static readonly Dictionary<Material, Material> SheenMaterials = new Dictionary<Material, Material>();
 
     private static readonly HashSet<string> Helpers = new HashSet<string> { "Cube", "Sphere", "Capsule", "Cylinder", "Plane", "Quad" };
 
-    public static List<MeshRenderer> ModelParts(GameObject tank) =>
-        tank.GetComponentsInChildren<MeshRenderer>()
-            .Where(r => r.enabled && r.gameObject.activeInHierarchy && r.name != ShadowName)
-            .Where(r =>
-            {
-                var filter = r.GetComponent<MeshFilter>();
-                var mesh = filter != null ? filter.sharedMesh : null;
-                return mesh != null && !Helpers.Contains(mesh.name);
-            })
-            .ToList();
+    public static List<MeshRenderer> ModelParts(GameObject tank)
+    {
+        var renderers = tank.GetComponentsInChildren<MeshRenderer>();
+        var parts = new List<MeshRenderer>(renderers.Length);
+        for (var i = 0; i < renderers.Length; i++)
+        {
+            var renderer = renderers[i];
+            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy || renderer.name == ShadowName)
+                continue;
+            var filter = renderer.GetComponent<MeshFilter>();
+            var mesh = filter != null ? filter.sharedMesh : null;
+            if (mesh != null && !Helpers.Contains(mesh.name))
+                parts.Add(renderer);
+        }
+        return parts;
+    }
 
     public static void Apply(GameObject tank)
     {
@@ -41,11 +48,7 @@ public static class TreadShredTankLook
             var part = parts[i];
             if (i > 0)
                 footprint.Encapsulate(part.bounds);
-            foreach (var material in part.materials)
-            {
-                if (material.HasProperty("_Glossiness"))
-                    material.SetFloat("_Glossiness", Sheen);
-            }
+            ApplySheen(part);
             if (layer >= 0 && part.GetComponent<Collider>() == null)
                 part.gameObject.layer = layer;
         }
@@ -60,6 +63,38 @@ public static class TreadShredTankLook
         shadow.transform.rotation = Quaternion.Euler(90f, tank.transform.eulerAngles.y, 0f);
         var parentScale = tank.transform.lossyScale;
         shadow.transform.localScale = new Vector3(footprint.size.x * ShadowSpread / parentScale.x, footprint.size.z * ShadowSpread / parentScale.z, 1f);
+    }
+
+    private static void ApplySheen(MeshRenderer part)
+    {
+        var source = part.sharedMaterials;
+        var changed = false;
+        for (var i = 0; i < source.Length; i++)
+        {
+            var mapped = SheenMaterial(source[i]);
+            if (mapped == source[i])
+                continue;
+            source[i] = mapped;
+            changed = true;
+        }
+        if (changed)
+            part.sharedMaterials = source;
+    }
+
+    private static Material SheenMaterial(Material source)
+    {
+        if (source == null)
+            return null;
+        var hasGloss = source.HasProperty(GlossinessId);
+        if (source.enableInstancing && (!hasGloss || Mathf.Approximately(source.GetFloat(GlossinessId), Sheen)))
+            return source;
+        if (SheenMaterials.TryGetValue(source, out var cached) && cached != null)
+            return cached;
+        var created = new Material(source) { enableInstancing = true };
+        if (hasGloss)
+            created.SetFloat(GlossinessId, Sheen);
+        SheenMaterials[source] = created;
+        return created;
     }
 
     private static int TankLayer()
