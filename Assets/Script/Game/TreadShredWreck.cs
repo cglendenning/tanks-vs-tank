@@ -168,7 +168,7 @@ public static class TreadShredWreck
         var debris = AcquireSpark(centre + Vector3.up * size * 0.2f,
             new Vector3(0.045f, 0.045f, Random.Range(0.1f, 0.18f)) * Mathf.Max(1f, size / 2f));
         var velocity = Flat(Random.onUnitSphere).normalized * Random.Range(9f, 17f) + Vector3.up * Random.Range(3f, 9f);
-        debris.Launch(ground, velocity, Vector3.zero, Gravity, Random.Range(0.35f, 0.65f));
+        debris.Launch(ground, velocity, Vector3.zero, Gravity, Random.Range(0.55f, 0.85f));
         debris.AlignToFlight();
         debris.CoolFrom(SparkHot, SparkCold, 0.6f);
     }
@@ -547,6 +547,7 @@ public sealed class TreadShredDebris : MonoBehaviour
     private float gravity;
     private float life;
     private float age;
+    private int spawnFrame;
     private bool alongFlight;
     private Vector3 scale;
     private Material[] cooling;
@@ -588,6 +589,7 @@ public sealed class TreadShredDebris : MonoBehaviour
         gravity = fall;
         life = seconds;
         age = 0f;
+        spawnFrame = Time.frameCount;
         delay = wait;
         alongFlight = false;
         rising = false;
@@ -638,6 +640,8 @@ public sealed class TreadShredDebris : MonoBehaviour
 
     internal bool Step(float dt)
     {
+        if (Time.frameCount == spawnFrame)
+            return true;
         age += dt;
         var fade = life - age;
         var sinking = !alongFlight && fade < 0.6f;
