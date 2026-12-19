@@ -13,33 +13,21 @@ using UnityEngine;
 public static class TankBuildAutomation
 {
     private const string ProductName = "Tread Shred";
-    // These are the identifiers already registered in the stores.
     private const string IosBundleIdentifier = "com.tgts.tanksvstank";
     private const string AndroidBundleIdentifier = "com.tgts.tankkvstank";
     private const string IosOutput = "Builds/iOSDevice";
     private const string IosSimulatorOutput = "Builds/iOSSimulator";
     private const string AndroidApkOutput = "Builds/Android/TreadShred.apk";
     private const string AndroidBundleOutput = "Builds/Android/TreadShred.aab";
-    // 1.9.5: the one-time Starter Pack (D-037). Every store release needs a new version and build number.
-    // Builds 25 / 13 replace 24 / 12 in review, adding the six-wins rating prompt (owner decision 2026-11-05).
-    // 1.9.7: the version on the settings screen (D-014-AC-04); held for more changes before release (owner, 2026-11-09).
-    private const string ReleaseVersion = "2.0.1";
-    // 1.9.8 added the War Chest (D-047) and shipped as iOS build 30 and Android 18 (with Tenjin's key).
-    // 1.9.9 (iOS 31, Android 19): tanks read on every ground, destroyed tanks are wrecked, mission 1 is a real fight.
-    // 2.0.0 (iOS 32, Android 20): the War Chest can be bought again and stays on every result screen once seen (D-047).
-    // 2.0.1: never on sale while a War Chest the player bought is still running (D-047-AC-02, owner 2026-11-27).
-    private const int ReleaseBuildNumber = 33;
-    private const int AndroidReleaseBuildNumber = 21;
+    private const string ReleaseVersion = "2.0.2";
+    private const int ReleaseBuildNumber = 34;
+    private const int AndroidReleaseBuildNumber = 22;
 
     [MenuItem("Tread Shred/Build/iOS device project")]
     public static void BuildIosDeviceProject()
     {
         Environment.SetEnvironmentVariable("TANK_TEAM_ID", "MCALPSQ5P5");
-        // Use the profile UUID so Xcode cannot resolve a stale profile with
-        // the same display name from another local download.
         Environment.SetEnvironmentVariable("TANK_PROVISIONING_PROFILE_SPECIFIER", "6fd40f8b-c6b6-4cac-8c17-703352d44a8d");
-        // Pin the certificate by SHA-1: two certificates on this Mac share the
-        // "Apple Distribution: Craig Glendenning" name and only this one is in the profile.
         Environment.SetEnvironmentVariable("TANK_CODE_SIGN_IDENTITY", "66F1F59CE546829AA563FE01BF325E9BC197584A");
         BuildIos(false);
     }
@@ -82,8 +70,6 @@ public static class TankBuildAutomation
         PatchIosInfoPlist(output);
         ConfigureCapabilities(output);
         EnforceNoAdvertisingId(output);
-        // Simulator apps are not provisioned; only device exports need the
-        // distribution identity and profile.
         if (!simulator)
             PatchIosSigning(output);
         PatchIosPodfile(output);
@@ -112,8 +98,6 @@ public static class TankBuildAutomation
         Debug.Log("Tread Shred Android build created at " + output);
     }
 
-    // D-035-AC-04: an owner preview build plays the first minute on every launch. The define reaches only a build
-    // made with TREAD_SHRED_FIRST_MINUTE_PREVIEW=1 and is never saved to the project, so store builds cannot carry it.
     private static string[] PreviewDefines() =>
         Environment.GetEnvironmentVariable("TREAD_SHRED_FIRST_MINUTE_PREVIEW") == "1"
             ? new[] { "TREADSHRED_FIRST_MINUTE_PREVIEW" }
@@ -125,7 +109,6 @@ public static class TankBuildAutomation
         EditorBuildSettings.scenes = scenes.Select(path => new EditorBuildSettingsScene(path, true)).ToArray();
 
         PlayerSettings.companyName = "TGT Studios";
-        // Unity 6 lets every plan turn off the Made with Unity splash, so the game opens on its own screen.
         PlayerSettings.SplashScreen.show = false;
         PlayerSettings.SplashScreen.showUnityLogo = false;
         PlayerSettings.productName = ProductName;
@@ -135,11 +118,8 @@ public static class TankBuildAutomation
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, IosBundleIdentifier);
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, AndroidBundleIdentifier);
         PlayerSettings.Android.bundleVersionCode = AndroidReleaseBuildNumber;
-        // Unity 6 no longer supports API 23; keep the project aligned with the
-        // current Android player minimum and avoid the legacy project's setting.
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
         PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)36;
-        // ARMv7 too: budget phones such as the moto g play (2023) run 32-bit Android and cannot install an ARM64-only build.
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
         ConfigureAndroidSigning();
         PlayerSettings.iOS.targetOSVersionString = "15.0";
@@ -166,14 +146,10 @@ public static class TankBuildAutomation
             SetIconsForKind(platform, icon, IconKind.Application);
         }
 
-        // iOS keeps its App Store artwork in a separate Store icon kind.
         SetIconsForKind(BuildTargetGroup.iOS, icon, IconKind.Store);
         ConfigureAndroidLauncherIcons();
     }
 
-    // D-013-AC-02: Android launchers mask icons to their own shape, so the same tank artwork ships as an adaptive
-    // icon (the art filling the shape over a blurred battlefield layer) and a round icon, not a square picture
-    // shrunk inside the launcher's mask. The legacy icon stays for launchers without adaptive icons.
     public const string AndroidAdaptiveBackground = "Assets/Art/UI-Game/Android/adaptive-icon-background.png";
     public const string AndroidAdaptiveForeground = "Assets/Art/UI-Game/Android/adaptive-icon-foreground.png";
     public const string AndroidRoundIcon = "Assets/Art/UI-Game/Android/round-icon.png";
@@ -266,8 +242,6 @@ public static class TankBuildAutomation
         PlayerSettings.Android.keyaliasPass = aliasPassword;
     }
 
-    // D-005, D-021-AC-01: swap in Firebase Analytics without ad-ID support,
-    // then fail the build if anything could still collect the ad ID.
     private static void EnforceNoAdvertisingId(string buildPath)
     {
         var projectPath = Path.Combine(buildPath, "Unity-iPhone.xcodeproj", "project.pbxproj");
@@ -288,7 +262,6 @@ public static class TankBuildAutomation
         var plist = new PlistDocument();
         plist.ReadFromFile(plistPath);
         plist.root.SetBoolean("ITSAppUsesNonExemptEncryption", false);
-        // D-023-AC-04: Apple copies each SKAdNetwork install postback to Tenjin.
         plist.root.SetString(AttributionBuildPolicy.SkanReportEndpointKey, AttributionBuildPolicy.SkanReportEndpoint);
         File.WriteAllText(plistPath, plist.WriteToString());
     }
@@ -307,8 +280,6 @@ public static class TankBuildAutomation
         project.ReadFromFile(projectPath);
         var mainTarget = project.GetUnityMainTargetGuid();
 
-        // Sign only the application target. UnityFramework and CocoaPods are
-        // embedded code and must not inherit the app's provisioning profile.
         project.SetBuildProperty(mainTarget, "CODE_SIGN_STYLE", "Manual");
         project.SetBuildProperty(mainTarget, "DEVELOPMENT_TEAM", teamId);
         if (string.IsNullOrWhiteSpace(identity))
@@ -344,8 +315,6 @@ public static class TankBuildAutomation
         File.WriteAllText(podfilePath, podfile);
     }
 
-    // D-032 Game Center for the leaderboard and D-025 iCloud key-value storage for cloud
-    // save. The App ID and the Ad Hoc profile carry both capabilities.
     private static void ConfigureCapabilities(string buildPath)
     {
         var projectPath = PBXProject.GetPBXProjectPath(buildPath);
