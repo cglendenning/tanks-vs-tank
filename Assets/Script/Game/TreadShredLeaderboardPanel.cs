@@ -3,11 +3,6 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-032-AC-02: the in-game leaderboard screen, opened from the start screen
-/// and every mission result screen. It shows the platform leaderboard's top 25
-/// and the player's own rank, and BACK returns straight to the screen beneath.
-/// </summary>
 public sealed class TreadShredLeaderboardPanel : MonoBehaviour
 {
     private const int RowsPerColumn = 13;
@@ -23,12 +18,9 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
     private Text status;
     private Button back;
     private Text hint;
-    // What one board drew, cleared when it reloads.
     private readonly List<GameObject> pageItems = new List<GameObject>();
-    // Set while the player is in Play Games' settings; the board reloads when they come back.
     private bool awaitingProfile;
 
-    /// <summary>Opens the screen, or Apple's sign-in first when the player is signed out and iOS offers it.</summary>
     public static void OpenFrom(Font font)
     {
         if (open != null)
@@ -36,7 +28,6 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
         var result = TreadShredLeaderboard.Open();
         if (result == LeaderboardOpenResult.SignInShown)
         {
-            // Opens on its own once Apple's sign-in finishes.
             waitingFont = font;
             TreadShredLeaderboard.SignedInNow -= OpenAfterSignIn;
             TreadShredLeaderboard.SignedInNow += OpenAfterSignIn;
@@ -49,7 +40,6 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
             panel.ShowStatus(LeaderboardRules.SignInFromSettings);
     }
 
-    /// <summary>Shows a page directly (store capture mode layout shots).</summary>
     public static void OpenWithPage(Font font, LeaderboardPage page)
     {
         if (open == null)
@@ -59,7 +49,9 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
     private static void OpenAfterSignIn()
     {
         TreadShredLeaderboard.SignedInNow -= OpenAfterSignIn;
-        OpenFrom(waitingFont);
+        var font = waitingFont;
+        waitingFont = null;
+        OpenFrom(font);
     }
 
     private static TreadShredLeaderboardPanel Create(Font font)
@@ -118,14 +110,11 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
             AddRow(page.Top[i], column, FirstRowY - (i % RowsPerColumn) * RowHeight, 0f);
         }
         if (page.ShowsPlayerRow)
-            // Ranks below the top 25 run to several digits, so this row's rank gets more room.
             AddRow(page.Player.Value, 0f, FirstRowY - RowsPerColumn * RowHeight - 28f, 140f);
         if (page.PlayerHidden && Application.platform == RuntimePlatform.Android)
             ShowPrivateProfileHelp();
     }
 
-    // D-032-AC-02: Play Games makes new profiles private, which keeps the player off everyone else's board. The screen
-    // says so and offers the Play Games settings that change it, beside BACK, framed as the way to compete.
     internal void ShowPrivateProfileHelp()
     {
         var note = Track(TreadShredUi.CreateText(LeaderboardRules.PrivateProfile, root,
@@ -139,8 +128,6 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
         hint.color = TreadShredUi.DetailColor;
     }
 
-    // OPEN PLAY GAMES in the how-to dialog. False when neither Play Games screen opened, and the steps to do it by hand
-    // replace the hint.
     private bool OpenProfileSettings()
     {
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -154,7 +141,6 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
         return false;
     }
 
-    // Back from Play Games' settings: reload, so a player who made the profile public sees their name on the board.
     private void OnApplicationFocus(bool focused)
     {
         if (!focused || !awaitingProfile)
@@ -169,11 +155,9 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
         return item;
     }
 
-    // Rank, platform nickname and score; the player's own row is gold.
     private void AddRow(LeaderboardEntry entry, float x, float y, float extraRankWidth)
     {
         var color = entry.IsPlayer ? TreadShredUi.TitleColor : Color.white;
-        // Each column spans x +/- 350 so two columns fit a 4:3 iPad (1440 units wide).
         Cell(LeaderboardPage.RankText(entry), x - 370f - extraRankWidth, y, 130f + extraRankWidth,
             TextAnchor.MiddleRight, color);
         Cell(LeaderboardPage.NameText(entry), x - 215f, y, 340f, TextAnchor.MiddleLeft, color);
@@ -186,7 +170,6 @@ public sealed class TreadShredLeaderboardPanel : MonoBehaviour
             font));
         text.alignment = alignment;
         text.color = color;
-        // Nicknames run to 18 characters of any width; a cell never spills into the next column.
         TreadShredUi.ShrinkToFit(text, 14);
     }
 

@@ -2,27 +2,38 @@ using System.Collections.Generic;
 using TreadShred.Progression;
 using UnityEngine;
 
-/// <summary>
-/// D-046-AC-01: on Veteran and Elite, every enemy the map started with (every turret: tanks and one-hit targets alike)
-/// comes back at its starting spot once half of
-/// the current wave is destroyed (two waves on Veteran, three on Elite). Copies of the map's enemies are taken as the
-/// mission starts under an inactive holder, so they never wake; each wave is a fresh set made from them. The mission
-/// is won when every wave is destroyed, because each wave adds its enemies to the count the victory waits on. A
-/// reinforcement appears only once nothing stands on its spot (an enemy still there, or the tank): two tanks spawned
-/// inside each other are thrown apart by physics, and one thrown through a wall leaves the mission unwinnable.
-/// </summary>
 public sealed class TreadShredWaves : MonoBehaviour
 {
-    private static TreadShredWaves current;
+    private const float PollInterval = 0.15f;
 
-    private readonly List<GameObject> templates = new List<GameObject>();
-    // Reinforcements counted toward the victory but waiting for their starting spot to clear.
-    private readonly List<GameObject> waiting = new List<GameObject>();
+    private readonly struct WaveTemplate
+    {
+        public readonly GameObject Prefab;
+        public readonly Vector3 Position;
+        public readonly Quaternion Rotation;
+        public readonly Vector3 BoundsCenter;
+        public readonly Vector3 BoundsHalf;
+
+        public WaveTemplate(GameObject prefab, Vector3 position, Quaternion rotation, Vector3 boundsCenter, Vector3 boundsHalf)
+        {
+            Prefab = prefab;
+            Position = position;
+            Rotation = rotation;
+            BoundsCenter = boundsCenter;
+            BoundsHalf = boundsHalf;
+        }
+    }
+
+    private static TreadShredWaves current;
+    private static readonly Collider[] overlapBuffer = new Collider[32];
+
+    private readonly List<WaveTemplate> templates = new List<WaveTemplate>();
+    private readonly List<WaveTemplate> waiting = new List<WaveTemplate>();
     private GameObject holder;
     private int wavesLeft;
     private int destroyedThisWave;
+    private float nextPollTime;
 
-    /// <summary>Called as the mission starts; does nothing on Recruit.</summary>
     public static void Begin(ManagerScore score)
     {
         var combat = TierCombat.For(TreadShredProgress.Ensure().SelectedTier);
@@ -34,22 +45,29 @@ public sealed class TreadShredWaves : MonoBehaviour
         current.holder.SetActive(false);
         foreach (var enemy in FindObjectsByType<BulletEnemy>(FindObjectsSortMode.InstanceID))
         {
-            // Only enemies the mission counts and the tank can destroy: tanks with health, and targets.
             if (enemy.GetComponent<EnemyRed>() == null && !enemy.CompareTag("targetMask"))
                 continue;
-            var template = Instantiate(enemy.gameObject, enemy.transform.position, enemy.transform.rotation, current.holder.transform);
+            var position = enemy.transform.position;
+            var rotation = enemy.transform.rotation;
+            var template = Instantiate(enemy.gameObject, position, rotation, current.holder.transform);
             template.name = enemy.gameObject.name;
-            current.templates.Add(template);
+            var center = position;
+            var half = Vector3.one * 1.5f;
+            var box = template.GetComponent<BoxCollider>();
+            if (box != null)
+            {
+                center = template.transform.TransformPoint(box.center);
+                half = Vector3.Scale(box.size, template.transform.lossyScale) * 0.6f;
+            }
+            current.templates.Add(new WaveTemplate(template, position, rotation, center, half));
         }
         Debug.Log("[Waves] " + current.templates.Count + " enemies, " + combat.Waves + " waves");
         if (current.templates.Count != score.CountEmnemy)
             Debug.LogWarning("[Waves] the map counts " + score.CountEmnemy + " enemies but has " + current.templates.Count);
     }
 
-    /// <summary>The waves still to come.</summary>
     public static int WavesLeft => current != null ? current.wavesLeft : 0;
 
-    /// <summary>An enemy was destroyed; at half of the wave the next one arrives (before the victory count drops).</summary>
     public static void EnemyDestroyed()
     {
         if (current == null)
@@ -62,49 +80,51 @@ public sealed class TreadShredWaves : MonoBehaviour
         current.waiting.AddRange(current.templates);
         ManagerScore.instance.ReinforcementsArrived(current.templates.Count);
         current.SpawnWhereClear();
+        current.nextPollTime = Time.time + PollInterval;
         Debug.Log("[Waves] reinforcements: " + current.templates.Count + " enemies, " + current.wavesLeft + " waves left");
     }
 
     private void Update()
     {
-        if (waiting.Count > 0)
-            SpawnWhereClear();
+        if (waiting.Count == 0 || Time.time < nextPollTime)
+            return;
+        nextPollTime = Time.time + PollInterval;
+        SpawnWhereClear();
     }
 
     private void SpawnWhereClear()
     {
         for (var i = waiting.Count - 1; i >= 0; i--)
         {
-            var template = waiting[i];
-            if (Occupied(template))
+            var entry = waiting[i];
+            if (Occupied(entry))
                 continue;
-            var enemy = Instantiate(template, template.transform.position, template.transform.rotation);
-            enemy.name = template.name;
+            var enemy = Instantiate(entry.Prefab, entry.Position, entry.Rotation);
+            enemy.name = entry.Prefab.name;
             waiting.RemoveAt(i);
         }
     }
 
-    // Anything alive on the spot: an enemy (its turret still enabled) or the tank, inside the enemy's own box and a
-    // little more.
-    private static bool Occupied(GameObject template)
+    private static bool Occupied(WaveTemplate entry)
     {
-        var center = template.transform.position;
-        var half = Vector3.one * 1.5f;
-        var box = template.GetComponent<BoxCollider>();
-        if (box != null)
+        var count = Physics.OverlapBoxNonAlloc(entry.BoundsCenter, entry.BoundsHalf, overlapBuffer, entry.Rotation);
+        var occupied = false;
+        for (var i = 0; i < count; i++)
         {
-            center = template.transform.TransformPoint(box.center);
-            half = Vector3.Scale(box.size, template.transform.lossyScale) * 0.6f;
-        }
-        foreach (var hit in Physics.OverlapBox(center, half, template.transform.rotation))
-        {
+            var hit = overlapBuffer[i];
+            overlapBuffer[i] = null;
+            if (occupied || hit == null || hit.CompareTag("thanh"))
+                continue;
             if (hit.GetComponentInParent<PlayerMoverment>() != null)
-                return true;
+            {
+                occupied = true;
+                continue;
+            }
             var turret = hit.GetComponentInParent<BulletEnemy>();
             if (turret != null && turret.enabled)
-                return true;
+                occupied = true;
         }
-        return false;
+        return occupied;
     }
 
     private void OnDestroy()

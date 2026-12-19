@@ -4,19 +4,10 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-019-AC-05: the promotion into Veteran or Elite, the moment Mission 40 or 80 is cleared. Spent shell casings rain
-/// over the screen for the whole of a victory march (the U.S. Army Band's "The Washington Post", Resources/Audio/
-/// PromotionMarch) and bounce on the floor to the shell-rain sound (real recordings of brass casings landing on
-/// concrete, Resources/Audio/ShellRain), under PROMOTED TO VETERAN, what changes, and the promotion gems. The march
-/// follows the Music setting and the rain the Sound setting. Continues when the march ends, or on a tap after
-/// TapAfter seconds.
-/// </summary>
 public sealed class TreadShredPromotion : MonoBehaviour
 {
     public const string SoundResource = "Audio/ShellRain";
     public const string MusicResource = "Audio/PromotionMarch";
-    // The march's length plus its last chord's ring-out; the rain falls throughout, thinning over the last stretch.
     public const float Duration = 10.3f;
     public const float TapAfter = 5f;
     public const float CasingsPerSecond = 22f;
@@ -24,6 +15,7 @@ public sealed class TreadShredPromotion : MonoBehaviour
     private const float RainVolume = 0.45f;
     private const int Pool = 150;
     private const float FadeAfterResting = 1.4f;
+    private const float FadeDuration = 0.6f;
     private const float Gravity = -2600f;
     private const float FloorY = -500f;
 
@@ -34,11 +26,15 @@ public sealed class TreadShredPromotion : MonoBehaviour
         public float Spin;
         public bool Bounced;
         public float Resting;
+        public bool FadedOut;
         public Image Image;
     }
 
     private readonly List<Casing> casings = new List<Casing>();
+    private readonly List<AudioSource> audioSources = new List<AudioSource>();
+    private readonly List<AudioClip> loadedClips = new List<AudioClip>();
     private RectTransform root;
+    private Texture2D casingTexture;
     private Sprite sprite;
     private System.Random random;
     private float halfWidth;
@@ -66,7 +62,7 @@ public sealed class TreadShredPromotion : MonoBehaviour
         });
 
         this.root = root;
-        sprite = CasingSprite();
+        sprite = CreateCasingSprite(out casingTexture);
         halfWidth = 1080f * Screen.width / Mathf.Max(Screen.height, 1) / 2f;
         random = new System.Random(20261106);
 
@@ -77,7 +73,6 @@ public sealed class TreadShredPromotion : MonoBehaviour
         TreadShredUi.CreateText(PromotionGems(tier), root, new Vector2(0f, -80f), new Vector2(1000f, 46f), 34, font)
             .color = TreadShredUi.TitleColor;
 
-        // The march with the Music setting on, the rain with Sound on (0 means on for both).
         Play(MusicResource, 1f, PlayerPrefs.GetFloat("Music") == 0f);
         Play(SoundResource, RainVolume, PlayerPrefs.GetFloat("Sound") == 0f);
     }
@@ -92,17 +87,29 @@ public sealed class TreadShredPromotion : MonoBehaviour
             Debug.LogWarning("[Promotion] " + resource + " is missing; the promotion plays without it");
             return;
         }
+        loadedClips.Add(clip);
         var source = gameObject.AddComponent<AudioSource>();
         source.clip = clip;
         source.volume = volume;
         source.ignoreListenerPause = true;
         source.Play();
+        audioSources.Add(source);
     }
 
-    // A casing at the top of the screen; a settled one that has faded is reused once the pool is full.
+    private Casing FindReusableCasing()
+    {
+        var threshold = FadeAfterResting + FadeDuration;
+        for (var i = 0; i < casings.Count; i++)
+        {
+            if (casings[i].Resting > threshold)
+                return casings[i];
+        }
+        return null;
+    }
+
     private void Spawn()
     {
-        var casing = casings.Count < Pool ? null : casings.Find(c => c.Resting > FadeAfterResting + 0.6f);
+        var casing = casings.Count < Pool ? null : FindReusableCasing();
         if (casing == null)
         {
             if (casings.Count >= Pool)
@@ -123,6 +130,7 @@ public sealed class TreadShredPromotion : MonoBehaviour
         casing.Spin = Range(random, -540f, 540f);
         casing.Bounced = false;
         casing.Resting = 0f;
+        casing.FadedOut = false;
         casing.Image.color = Color.white;
     }
 
@@ -134,18 +142,22 @@ public sealed class TreadShredPromotion : MonoBehaviour
         elapsed += dt;
         if (elapsed < RainStops)
         {
-            // D-019-AC-05: the rain keeps falling while the march plays.
             for (toSpawn += dt * CasingsPerSecond; toSpawn >= 1f; toSpawn--)
                 Spawn();
         }
-        foreach (var casing in casings)
+        for (var i = 0; i < casings.Count; i++)
         {
+            var casing = casings[i];
             if (casing.Bounced && casing.Velocity == Vector2.zero)
             {
-                // Settled on the floor: it lies there a moment, then fades so the floor never fills up.
                 casing.Resting += dt;
-                if (casing.Resting > FadeAfterResting)
-                    casing.Image.color = new Color(1f, 1f, 1f, Mathf.Clamp01(1f - (casing.Resting - FadeAfterResting) / 0.6f));
+                if (!casing.FadedOut && casing.Resting > FadeAfterResting)
+                {
+                    var alpha = Mathf.Clamp01(1f - (casing.Resting - FadeAfterResting) / FadeDuration);
+                    casing.Image.color = new Color(1f, 1f, 1f, alpha);
+                    if (alpha <= 0f)
+                        casing.FadedOut = true;
+                }
                 continue;
             }
             casing.Velocity.y += Gravity * dt;
@@ -153,7 +165,6 @@ public sealed class TreadShredPromotion : MonoBehaviour
             if (position.y < FloorY)
             {
                 position.y = FloorY;
-                // One lively bounce, then they settle on the floor.
                 casing.Velocity = casing.Bounced ? Vector2.zero : new Vector2(casing.Velocity.x * 0.6f, -casing.Velocity.y * 0.35f);
                 casing.Spin *= casing.Bounced ? 0f : 0.5f;
                 casing.Bounced = true;
@@ -174,13 +185,41 @@ public sealed class TreadShredPromotion : MonoBehaviour
         done?.Invoke();
     }
 
+    private void OnDestroy()
+    {
+        for (var i = 0; i < audioSources.Count; i++)
+        {
+            var source = audioSources[i];
+            if (source == null)
+                continue;
+            source.Stop();
+            source.clip = null;
+        }
+        audioSources.Clear();
+        for (var i = 0; i < loadedClips.Count; i++)
+        {
+            if (loadedClips[i] != null)
+                Resources.UnloadAsset(loadedClips[i]);
+        }
+        loadedClips.Clear();
+        if (sprite != null)
+        {
+            Destroy(sprite);
+            sprite = null;
+        }
+        if (casingTexture != null)
+        {
+            Destroy(casingTexture);
+            casingTexture = null;
+        }
+    }
+
     private static float Range(System.Random random, float min, float max) => (float)(min + random.NextDouble() * (max - min));
 
-    // A spent brass casing: a shaded brass body, a darker rim and primer at the base, an open mouth at the top.
-    private static Sprite CasingSprite()
+    private static Sprite CreateCasingSprite(out Texture2D texture)
     {
         const int width = 12, height = 36;
-        var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+        texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
         var brass = new Color(0.86f, 0.66f, 0.26f);
         var shade = new Color(0.55f, 0.38f, 0.12f);
         var highlight = new Color(1f, 0.9f, 0.6f);
@@ -188,7 +227,6 @@ public sealed class TreadShredPromotion : MonoBehaviour
         {
             for (var x = 0; x < width; x++)
             {
-                // Rounded edges across the body: bright near a third of the width, darker at the sides.
                 var across = Mathf.Abs((x + 0.5f) / width - 0.35f) / 0.65f;
                 var color = Color.Lerp(highlight, brass, Mathf.Clamp01(across * 2.2f));
                 color = Color.Lerp(color, shade, Mathf.Clamp01((across - 0.45f) * 1.6f));

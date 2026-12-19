@@ -1,12 +1,17 @@
-﻿using UnityEngine;
-using System.Collections;
+﻿using System.Collections;
+using UnityEngine;
 using UnityEngine.UI;
 
-public class AutuScroll : MonoBehaviour {
+public class AutuScroll : MonoBehaviour
+{
+    private static readonly WaitForSeconds InitialWait = new WaitForSeconds(0.5f);
+    private static readonly WaitForSeconds StepWait = new WaitForSeconds(0.03f);
+
     public static AutuScroll instance;
     public ScrollRect myScrollRect;
     public Scrollbar newScrollBar;
     public bool ismove;
+
     public void Start()
     {
         instance = this;
@@ -14,18 +19,15 @@ public class AutuScroll : MonoBehaviour {
         StartCoroutine(Delay());
     }
 
-    // D-041: glide to the selected mission's row (the next to play) unless the player moves the list first.
     IEnumerator Delay()
     {
-        yield return new WaitForSeconds(0.5f);
+        yield return InitialWait;
         var target = Memory.instance.SelectedScrollPosition(myScrollRect);
         while (ismove == false && Mathf.Abs(myScrollRect.verticalNormalizedPosition - target) > 0.001f)
         {
-            yield return new WaitForSeconds(0.03f);
+            yield return StepWait;
             if (ismove == false)
-            {
                 myScrollRect.verticalNormalizedPosition = Mathf.MoveTowards(myScrollRect.verticalNormalizedPosition, target, 0.02f);
-            }
         }
     }
 }

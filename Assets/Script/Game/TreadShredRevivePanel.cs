@@ -5,37 +5,31 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-020: when the player's tank is destroyed, offer a gem revive before the
-/// failure screen. The game is paused while the offer is up.
-/// </summary>
 public sealed class TreadShredRevivePanel : MonoBehaviour
 {
     private static int revivesThisMission;
-    // D-020-AC-04: the limit is per play of a mission. Each load of a mission scene, RETRY and Armored Redeploy
-    // included, has its own handle; the scene's path stays the same and would carry the count into the replay.
     private static int missionScene;
 
     private PlayerMoverment player;
     private Text countdownText;
     private Text balanceText;
     private Button reviveButton;
+    private Text reviveButtonLabel;
     private bool starterLayout;
     private Text starterCountdown;
     private Button starterButton;
+    private Text starterButtonLabel;
     private GameObject[] starterParts;
     private ReviveOffer offer;
-    // D-020-AC-05: the run's SCORE when the tank went down, which declining loses.
     private int runScore;
     private System.Action<string> showStatus;
+    private int lastSecondsShown = int.MinValue;
+    private int lastStarterSeconds = int.MinValue;
 
-    /// <summary>Shows the offer and returns true, or returns false when no revive is allowed.</summary>
     public static bool TryOffer(PlayerMoverment player)
     {
-        // D-047-AC-05: a test drive ends with the tank, with no revive offer.
         if (TreadShredTestDrive.Active)
             return false;
-        // D-050-AC-01: during the ask-free start a lost tank goes straight to the failure screen and its free RETRY.
         if (TreadShredAskFreeStart.MissionAskFree)
             return false;
         var scene = SceneManager.GetActiveScene().handle;
@@ -60,7 +54,6 @@ public sealed class TreadShredRevivePanel : MonoBehaviour
     private void Build(RectTransform root, Font font)
     {
         var store = TreadShredStore.Ensure();
-        // D-037-AC-03: while the Starter Pack is on sale the panel leads with it; the plain revive offer sits below.
         starterLayout = store.StarterPackOnSale;
         var backdrop = TreadShredUi.CreateBackdrop(root, 0.85f);
 
@@ -90,6 +83,7 @@ public sealed class TreadShredRevivePanel : MonoBehaviour
         balanceText.color = TreadShredUi.DetailColor;
         reviveButton = TreadShredUi.CreateButton(string.Empty, panel, new Vector2(0f, -30f), new Vector2(620f, 100f), 34,
             font, Accept);
+        reviveButtonLabel = reviveButton.GetComponentInChildren<Text>();
         TreadShredUi.CreateButton(OfferLabels.ReviveDecline(runScore), panel, new Vector2(0f, -150f), new Vector2(500f, 80f), 28, font,
             Decline);
         countdownText = TreadShredUi.CreateText(string.Empty, panel, new Vector2(330f, 170f), new Vector2(160f, 70f), 56, font);
@@ -105,7 +99,6 @@ public sealed class TreadShredRevivePanel : MonoBehaviour
         var title = TreadShredUi.CreateText(OfferLabels.StarterPackTitle, panel, new Vector2(0f, 245f), new Vector2(940f, 76f), 64,
             font);
         title.color = TreadShredUi.AccentColor;
-        // D-037-AC-03: the revive it includes and what it does in the game, not how many gems it is.
         var headline = TreadShredUi.CreateText(StarterPackPitch.ReviveHeadline(TreadShredProgress.Ensure().ArmorHits), panel, new Vector2(0f, 185f),
             new Vector2(940f, 46f), 36, font);
         headline.color = Color.white;
@@ -116,15 +109,16 @@ public sealed class TreadShredRevivePanel : MonoBehaviour
         starterCountdown.color = TreadShredUi.AccentColor;
         starterButton = TreadShredUi.CreateButton(string.Empty, panel, new Vector2(0f, 15f), new Vector2(720f, 120f), 38, font,
             BuyStarter);
+        starterButtonLabel = starterButton.GetComponentInChildren<Text>();
         TreadShredUi.StylePrimary(starterButton);
         starterParts = new[] { title.gameObject, headline.gameObject, value.gameObject, starterCountdown.gameObject, starterButton.gameObject };
-        // D-020-AC-05: under the Starter Pack, the plain revive states what declining loses.
         TreadShredUi.CreateText(OfferLabels.ReviveHeadline(runScore), panel, new Vector2(0f, -80f), new Vector2(940f, 40f), 30, font)
             .color = Color.white;
         balanceText = TreadShredUi.CreateText(string.Empty, panel, new Vector2(0f, -122f), new Vector2(940f, 34f), 24, font);
         balanceText.color = TreadShredUi.DetailColor;
         reviveButton = TreadShredUi.CreateButton(string.Empty, panel, new Vector2(0f, -190f), new Vector2(640f, 84f), 30, font,
             Accept);
+        reviveButtonLabel = reviveButton.GetComponentInChildren<Text>();
         TreadShredUi.CreateButton(OfferLabels.ReviveDecline(runScore), panel, new Vector2(0f, -290f), new Vector2(500f, 70f), 26, font,
             Decline);
     }
@@ -135,24 +129,21 @@ public sealed class TreadShredRevivePanel : MonoBehaviour
         var plan = store.PlanFor(offer.Cost);
         var price = plan.CanSpendNow ? null : store.PriceFor(plan.PackToBuy);
         var starterShown = starterLayout && store.StarterPackOnSale;
-        TreadShredUi.SetLabel(reviveButton, OfferLabels.ActionButton(OfferLabels.ReviveAction(runScore), plan, price));
+        reviveButtonLabel.text = OfferLabels.ActionButton(OfferLabels.ReviveAction(runScore), plan, price);
         balanceText.text = status ?? (starterShown ? OfferLabels.Owned(store.Wallet.Balance)
             : OfferLabels.BalanceLine(store.Wallet.Balance, plan));
         reviveButton.interactable = !store.PurchaseInProgress;
         if (!starterLayout)
             return;
-        // D-037-AC-03/07: the Starter Pack leads while it is on sale; once it is bought or runs out the revive offer remains.
         foreach (var part in starterParts)
             part.SetActive(starterShown);
-        // Short of gems, the revive button would only buy the same pack without the free revive, so it waits.
         reviveButton.gameObject.SetActive(!starterShown || plan.CanSpendNow);
-        TreadShredUi.SetLabel(starterButton, StarterPackPitch.ReviveButton(store.PriceFor(GemCatalog.StarterPack)));
+        starterButtonLabel.text = StarterPackPitch.ReviveButton(store.PriceFor(GemCatalog.StarterPack));
         starterButton.interactable = !store.PurchaseInProgress;
     }
 
     private void OnBalanceChanged(int balance) => Refresh(null);
 
-    // D-037-AC-03: buying the Starter Pack here revives at once without spending any of its gems.
     private void BuyStarter()
     {
         if (offer.Outcome != ReviveOutcome.Pending)
@@ -175,14 +166,26 @@ public sealed class TreadShredRevivePanel : MonoBehaviour
 
         var store = TreadShredStore.Ensure();
         var expired = offer.Tick(Time.unscaledDeltaTime, store.PurchaseInProgress);
-        countdownText.text = offer.SecondsShown.ToString();
+        var shown = offer.SecondsShown;
+        if (shown != lastSecondsShown)
+        {
+            lastSecondsShown = shown;
+            countdownText.text = shown.ToString();
+        }
         if (starterLayout)
         {
             var left = store.StarterPackTimeLeft;
             if (left > System.TimeSpan.Zero)
-                starterCountdown.text = OfferLabels.StarterPackCountdown(left);
+            {
+                var seconds = System.Math.Max(0, (int)System.Math.Ceiling(left.TotalSeconds));
+                if (seconds != lastStarterSeconds)
+                {
+                    lastStarterSeconds = seconds;
+                    starterCountdown.text = OfferLabels.StarterPackCountdown(left);
+                }
+            }
             else if (starterParts[0].activeSelf)
-                Refresh(null); // D-037-AC-07: it ran out while the panel was open.
+                Refresh(null); // D-037-AC-07
         }
         if (expired)
             Lose();
@@ -211,7 +214,6 @@ public sealed class TreadShredRevivePanel : MonoBehaviour
     private void OnDestroy()
     {
         TreadShredBack.Closed(this);
-        // Declined while the sheet was opening: a delivery credits the gems and spends nothing on a revive.
         if (TreadShredStore.Instance != null)
         {
             TreadShredStore.Instance.Wallet.BalanceChanged -= OnBalanceChanged;
@@ -232,7 +234,6 @@ public sealed class TreadShredRevivePanel : MonoBehaviour
             player.Die();
     }
 
-    // D-020-AC-06: the revive keeps the game paused; READY? lets the player start the 3-2-1.
     private void Revived()
     {
         revivesThisMission++;

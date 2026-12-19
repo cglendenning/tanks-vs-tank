@@ -5,12 +5,6 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-040: tapping NEXT MISSION is the strongest "more" a player gives, so an offer opens before the mission loads:
-/// Overdrive for the next mission when it is not running, otherwise the cheapest next upgrade. NO THANKS, PLAY (or a
-/// finished purchase) goes on to the mission; Back returns to the victory screen. When the offer's own price is covered by
-/// coins or gems the player holds, a gem pack is added as the main button (D-040-AC-05), so every offer sells something.
-/// </summary>
 public sealed class TreadShredNextMissionOffer : MonoBehaviour
 {
     private Action proceed;
@@ -21,22 +15,31 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
     private Text balanceText;
     private Text statusText;
     private Button buyButton;
+    private Text buyButtonLabel;
     private Button skipButton;
     private Button undoButton;
     private Button packButton;
+    private Text packButtonLabel;
     private Text packLine;
     private GemPack pack;
     private Action<string> showStatus;
 
-    // How far the top and bottom of the panel move apart to make room for the pack.
     private const float PackLift = 80f;
     private bool upgraded;
     private bool leaving;
+    private bool lastInteractable;
+    private bool interactableInitialized;
+    private bool lastStarterOnSale;
+    private bool starterInitialized;
+    private int lastBalance = int.MinValue;
+    private int lastCoins = int.MinValue;
+    private int lastArmorHits = int.MinValue;
+    private int lastCountdownSeconds = int.MinValue;
+    private string lastPackPrice;
+    private string lastBuyPrice;
 
-    /// <summary>Opens the offer and returns true, or returns false when there is nothing left to offer.</summary>
     public static bool ShowBeforeNext(Font font, Action proceed)
     {
-        // D-050-AC-01: during the ask-free start NEXT MISSION loads the next mission with no offer.
         if (TreadShredAskFreeStart.MissionAskFree)
             return false;
         if (FindFirstObjectByType<TreadShredNextMissionOffer>() != null)
@@ -78,11 +81,9 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
         TreadShredUi.CreateText(overdrive ? OfferLabels.ForNextMission : TreadShredUpgradePanel.PreviewLine(track.Value), panel,
             new Vector2(0f, 180f + lift), new Vector2(940f, 40f), 30, font).color = Color.white;
         var item = overdrive ? SalesPitches.ForOffer(GemOffer.Overdrive) : SalesPitches.ForTrack(track.Value);
-        // D-034: the item working; tapping it opens its sales screen, whose button is this offer's own.
         TreadShredSalesClip.Create(panel, new Vector2(-240f, 45f + lift), new Vector2(380f, 214f), item, font,
-            () => TreadShredSalesScreen.Show(item, font, buyButton.GetComponentInChildren<Text>().text, balanceText.text,
+            () => TreadShredSalesScreen.Show(item, font, buyButtonLabel.text, balanceText.text,
                 !TreadShredStore.Ensure().PurchaseInProgress, Buy));
-        // D-045: armor and a track at level 10 sell a unit of supply, which lasts at least 5 missions.
         var supply = !overdrive && Progression.BuysSupply(track.Value);
         TreadShredUi.CreateText(overdrive ? OfferLabels.OverdriveShots
             : supply ? ProgressionLabels.SupplyUnit(track.Value) + " SUPPLY" : "LEVEL " + (level + 1) + " OF " + ProgressionRules.LevelsPerTrack,
@@ -93,14 +94,15 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
         balanceText.color = TreadShredUi.DetailColor;
 
         buyButton = TreadShredUi.CreateButton(string.Empty, panel, new Vector2(0f, -120f + lift), new Vector2(680f, 110f), 38, font, Buy);
+        buyButtonLabel = buyButton.GetComponentInChildren<Text>();
         TreadShredUi.StylePrimary(buyButton);
         if (pack != null)
         {
-            // D-040-AC-05: the pack is the main button here, as the Starter Pack is on the revive panel (D-037).
             packLine = TreadShredUi.CreateText(string.Empty, panel, new Vector2(0f, -115f), new Vector2(940f, 34f), 24, font);
             packLine.color = TreadShredUi.DetailColor;
             packButton = TreadShredUi.CreateButton(string.Empty, panel, new Vector2(0f, -180f), new Vector2(680f, 96f), 34, font,
                 BuyPack);
+            packButtonLabel = packButton.GetComponentInChildren<Text>();
             TreadShredUi.StyleStandard(buyButton);
             TreadShredUi.StylePrimary(packButton);
         }
@@ -115,12 +117,11 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
         showStatus = status => statusText.text = status;
         if (!overdrive)
             shop = new UpgradePurchase(Progression, store.Wallet, store.Purchases, OnUpgraded, showStatus);
-        Refresh();
+        Refresh(force: true);
         TreadShredAnalytics.Log(GameEvents.OfferShown(overdrive ? "overdrive_next_mission" : "upgrade_next_mission",
             store.Wallet.Balance));
     }
 
-    // D-040-AC-05: whether the offer's own button spends only coins or gems the player already holds.
     private bool CoveredByHeldCurrency()
     {
         var store = TreadShredStore.Ensure();
@@ -129,40 +130,79 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
             : store.PlanFor(Progression.Quote(track.Value).GemsNeeded).CanSpendNow;
     }
 
-    private void Refresh()
+    private string CurrentBuyPrice(TreadShredStore store)
+    {
+        var plan = track == null
+            ? store.PlanFor(GemOffer.Overdrive)
+            : store.PlanFor(Progression.Quote(track.Value).GemsNeeded);
+        return plan.CanSpendNow ? null : store.PriceFor(plan.PackToBuy);
+    }
+
+    private void Refresh(bool force = false)
     {
         var store = TreadShredStore.Ensure();
         if (packButton != null)
         {
-            // The Starter Pack gives way to the smallest pack if its window closes while the offer is open.
-            pack = GemCatalog.PackAlongside(true, store.StarterPackOnSale);
+            var starterOnSale = store.StarterPackOnSale;
+            pack = GemCatalog.PackAlongside(true, starterOnSale);
             var starter = GemCatalog.IsStarterPack(pack);
-            TreadShredUi.SetLabel(packButton, starter
-                ? StarterPackPitch.StoreButton(TreadShredProgress.Ensure().ArmorHits, store.PriceFor(pack))
-                : OfferLabels.Pack(pack, store.PriceFor(pack)));
-            packLine.text = starter
-                ? StarterPackPitch.Headline(TreadShredProgress.Ensure().ArmorHits) + " AND MORE. " + OfferLabels.StarterPackCountdown(store.StarterPackTimeLeft)
-                : OfferLabels.StockUp;
+            var packPrice = store.PriceFor(pack);
+            var armorHits = starter ? TreadShredProgress.Ensure().ArmorHits : 0;
+            var left = starter ? store.StarterPackTimeLeft : TimeSpan.Zero;
+            var seconds = starter ? Math.Max(0, (int)Math.Ceiling(left.TotalSeconds)) : -1;
+            var packChanged = force || !starterInitialized || starterOnSale != lastStarterOnSale
+                || packPrice != lastPackPrice || armorHits != lastArmorHits;
+            if (packChanged)
+            {
+                starterInitialized = true;
+                lastStarterOnSale = starterOnSale;
+                lastPackPrice = packPrice;
+                lastArmorHits = armorHits;
+                packButtonLabel.text = starter
+                    ? StarterPackPitch.StoreButton(armorHits, packPrice)
+                    : OfferLabels.Pack(pack, packPrice);
+            }
+            if (packChanged || seconds != lastCountdownSeconds)
+            {
+                lastCountdownSeconds = seconds;
+                packLine.text = starter
+                    ? StarterPackPitch.Headline(armorHits) + " AND MORE. " + OfferLabels.StarterPackCountdown(left)
+                    : OfferLabels.StockUp;
+            }
         }
         if (upgraded)
             return;
+        var balance = store.Wallet.Balance;
+        var coins = Progression.Coins;
+        var buyPrice = CurrentBuyPrice(store);
+        if (!force && balance == lastBalance && coins == lastCoins && buyPrice == lastBuyPrice)
+            return;
+        lastBalance = balance;
+        lastCoins = coins;
+        lastBuyPrice = buyPrice;
         if (track == null)
         {
-            TreadShredUi.SetLabel(buyButton, TreadShredOverdrive.ButtonLabel());
-            balanceText.text = OfferLabels.Owned(store.Wallet.Balance);
+            buyButtonLabel.text = TreadShredOverdrive.ButtonLabel();
+            balanceText.text = OfferLabels.Owned(balance);
         }
         else
         {
-            TreadShredUi.SetLabel(buyButton, TreadShredUpgradePanel.PricedLabel(track.Value, false));
-            balanceText.text = ProgressionLabels.Coins(Progression.Coins) + ", " + CountText.Format(store.Wallet.Balance) + " GEMS";
+            buyButtonLabel.text = TreadShredUpgradePanel.PricedLabel(track.Value, false);
+            balanceText.text = ProgressionLabels.Coins(coins) + ", " + CountText.Format(balance) + " GEMS";
         }
     }
 
     private void Update()
     {
-        buyButton.interactable = !TreadShredStore.Ensure().PurchaseInProgress;
-        if (packButton != null)
-            packButton.interactable = buyButton.interactable;
+        var interactable = !TreadShredStore.Ensure().PurchaseInProgress;
+        if (!interactableInitialized || interactable != lastInteractable)
+        {
+            interactableInitialized = true;
+            lastInteractable = interactable;
+            buyButton.interactable = interactable;
+            if (packButton != null)
+                packButton.interactable = interactable;
+        }
         Refresh();
     }
 
@@ -180,7 +220,6 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
             TreadShredUpgradePanel.Checkout(shop, track.Value, font, () => statusText.text = string.Empty);
     }
 
-    // D-040-AC-05: the pack beside a covered offer; the offer stays open so its gems can be spent on it.
     private void BuyPack()
     {
         statusText.text = string.Empty;
@@ -193,7 +232,6 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
         }, showStatus);
     }
 
-    // D-036-AC-03: a bought upgrade stays reversible here: PLAY goes on, UNDO gives it back.
     private void OnUpgraded(UpgradeTrack bought, UpgradeQuote quote)
     {
         upgraded = true;
@@ -214,7 +252,7 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
         statusText.text = ProgressionLabels.Undone(receipt.Value);
         skipButton.gameObject.SetActive(true);
         undoButton.gameObject.SetActive(false);
-        Refresh();
+        Refresh(force: true);
     }
 
     private void Continue()

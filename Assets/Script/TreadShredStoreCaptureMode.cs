@@ -1,15 +1,13 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || TREADSHRED_STORE_CAPTURE
 using TreadShred.Progression;
-using UnityEngine;
 using UnityEngine.SceneManagement;
 using System.Collections.Generic;
+#endif
+using UnityEngine;
 
-/// <summary>
-/// Opt-in native store-screenshot driver. It is dormant in every normal build;
-/// the simulator harness enables it with the PlayerPrefs key below so captures
-/// show genuine gameplay projectiles instead of composited artwork.
-/// </summary>
 public sealed class TreadShredStoreCaptureMode : MonoBehaviour
 {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || TREADSHRED_STORE_CAPTURE
     private const string CaptureModeKey = "TreadShredStoreCaptureMode";
     private const int CombatSingle = 2;
     private const int CombatDual = 3;
@@ -22,23 +20,16 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
     private const int RealActionCapture = 10;
     private const int Upgrades = 11;
     private const int ReviveOffer = 12;
-    // D-009: the Overdrive confirmation dialog, and the panel once Overdrive is active.
     private const int OverdriveConfirm = 13;
     private const int OverdriveActive = 14;
-    // D-032: taps LEADERBOARD on the start screen through its real handler.
     private const int LeaderboardTap = 15;
-    // D-032: the leaderboard screen filled with a sample page, for layout review only.
     private const int LeaderboardLayout = 16;
-    // D-031: the ad-reel trailer. A real mission with the camera in close; the driver aims at the
-    // nearest enemy and fires through the player's own FireAt, so every kill, explosion and callout is real.
     private const int Trailer = 17;
-    // D-034: one sales clip per purchasable item, each the trailer driver with only that item's effect active.
     private const int ClipOverdrive = 18;
     private const int ClipFirepower = 19;
     private const int ClipSpeed = 20;
     private const int ClipArmor = 21;
     private const int ClipRedeploy = 22;
-    // D-043: the rented weapons' sales clips, each on the first mission that carries the weapon (R-WEAPONS).
     private const int ClipArcShot = 23;
     private const int ClipTripleShot = 24;
     private const int ClipSeeker = 25;
@@ -58,10 +49,8 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
 
     private bool UsesTrailerDriver => mode == Trailer || (mode >= ClipOverdrive && mode <= ClipSeeker);
 
-    // The Armor clip shows real hits landing on a fully armored tank: its armor is not padded.
     private bool EnemiesFire => mode == ClipArmor;
 
-    /// <summary>True when a capture run drives the game; the first minute (D-035) stays out of its footage.</summary>
     public static bool IsInstalled { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -82,9 +71,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
     private void Awake()
     {
         mode = PlayerPrefs.GetInt(CaptureModeKey, 0);
-        // The capture build is only used to produce native store artwork. Do
-        // not let Unity's development console cover the gameplay frame if the
-        // legacy level emits a non-fatal runtime warning.
         Debug.developerConsoleEnabled = false;
         Debug.developerConsoleVisible = false;
         SceneManager.sceneLoaded += OnSceneLoaded;
@@ -129,14 +115,11 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
 
     private void LoadTrailerScene()
     {
-        // The follow camera keeps the player's tank framed once the view is zoomed in.
         PlayerPrefs.SetFloat("Camera", 0f);
         if (mode != Trailer)
             SetClipLoadout();
         if (mode == Trailer || mode == ClipOverdrive)
             TreadShredProgress.Ensure().Progression.AddSupply(TreadShred.Progression.SupplyTrack.Overdrive);
-        // Lv17: ten enemies and few interior obstacles, so shots connect and kills keep coming. A weapon clip plays the
-        // weapon's first mission, where the tank carries it.
         var scene = mode == ClipArcShot ? "Lv16" : mode == ClipTripleShot ? "Lv26" : mode == ClipSeeker ? "Lv32" : "Lv17";
         SceneManager.LoadScene(scene, LoadSceneMode.Single);
     }
@@ -152,8 +135,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
     private Vector3 trailerCameraOffset;
     private Vector3 trailerCameraVelocity;
 
-    // Upgrade levels for a sales clip: only the clip's own track is raised, to its top level. The capture
-    // script reinstalls the app before each run, so this never reaches a player's saved progress.
     private void SetClipLoadout()
     {
         var top = TreadShred.Progression.ProgressionRules.LevelsPerTrack;
@@ -162,9 +143,7 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
             upgradeLevels = new[] { mode == ClipArmor ? top : 0, mode == ClipFirepower ? top : 0, mode == ClipSpeed ? top : 0 }
         };
         TreadShredProgress.Ensure().Progression.Replace(state);
-        // Clips show the item at Recruit, whatever tier the capture device last played.
         TreadShredProgress.Ensure().SelectTier(TreadShred.Progression.DifficultyTier.Recruit);
-        // Overdrive lasts until the tank is lost, so an earlier clip's Overdrive must not carry into this one.
         PlayerPrefs.DeleteKey(TreadShred.Economy.CombatBoosts.OverdriveKey);
         PlayerPrefs.DeleteKey(TreadShred.Economy.CombatBoosts.OverdriveLostKey);
         if (mode == ClipRedeploy)
@@ -175,14 +154,11 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
     {
         if (!EnemiesFire)
         {
-            // Enemy weapons off for this capture only, so the reel is not cut short by an early death.
             var enemyWeapons = FindObjectsByType<BulletEnemy>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (var i = 0; i < enemyWeapons.Length; i++)
                 enemyWeapons[i].enabled = false;
             player.countdie = 99;
         }
-        // Enemies fire through BulletPlayer(), called whatever the component's state, so the Armor clip
-        // limits the guns by keeping two enemies: their shells land one at a time on ten levels of armor.
         if (mode == ClipRedeploy)
             KeepEnemies(3);
         else if (mode == ClipArmor)
@@ -191,7 +167,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         var view = Camera.main;
         if (view != null)
         {
-            // The level camera clamps to the arena, which loses a tank near the edge once zoomed; frame the action instead.
             var follow = view.GetComponent("Camerafllow") as Behaviour;
             if (follow != null)
                 follow.enabled = false;
@@ -205,8 +180,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         Debug.Log("[STORE_CAPTURE] trailer armed");
     }
 
-    // The Armored Redeploy clip ends on MISSION CLEAR within seconds: only the nearest enemies stay, and the
-    // mission counts just those, so the last kill is the real victory.
     private void KeepEnemies(int count)
     {
         var enemies = FindObjectsByType<MoveEnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
@@ -218,8 +191,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
             score.CountEmnemy = Mathf.Min(count, enemies.Length);
     }
 
-    // Capture-only staging: moves the mission's real enemies (behaviour and kill logic intact) onto open
-    // ground in a fan in front of the player, each with a clear line from the gun and no wall beside it.
     private void StageEnemiesInView()
     {
         var enemies = FindObjectsByType<MoveEnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
@@ -279,7 +250,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         return false;
     }
 
-    // Game time stands still during the mission countdown, so firing starts on ENGAGE.
     private void TrailerTick()
     {
         if (player == null || Time.timeScale == 0f || Time.time < nextShotAt)
@@ -287,7 +257,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         nextShotAt = Time.time + TrailerShotSeconds;
         trailerTarget = null;
         var best = float.MaxValue;
-        // Every mission's enemy tanks drive with MoveEmnemy, whatever they are tagged.
         foreach (var enemy in FindObjectsByType<MoveEnemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
         {
             var distance = (enemy.transform.position - player.transform.position).sqrMagnitude;
@@ -305,13 +274,11 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         }
         else if (trailerTarget != null && Time.time - trailerLastClearShotAt > 1.5f)
         {
-            // An enemy pinned behind a wall would stall the reel: bring it back into the open.
             PlaceInView(trailerTarget, ++trailerRestages);
             trailerLastClearShotAt = Time.time;
         }
     }
 
-    // True when nothing but the target stands between the player's gun and it.
     private bool ClearShot(Transform target)
     {
         var from = player.pointbullet.position;
@@ -326,8 +293,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         return true;
     }
 
-    // With no clear shot, drive toward the nearest enemy through the tank's own Move, as the joystick
-    // would; sidestep for a moment whenever a wall stops progress.
     private void DriveTrailer()
     {
         if (mode == ClipSpeed)
@@ -359,8 +324,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
     private float strafeFlipAt;
     private float strafeSign = 1f;
 
-    // The Speed clip keeps the tank moving the whole time: circling the nearest enemy, closing in when far,
-    // turning back every couple of seconds, while the trailer driver keeps firing on clear shots.
     private void StrafeAtSpeed()
     {
         if (trailerTarget == null || Time.timeScale == 0f)
@@ -377,7 +340,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         player.Move(direction.x, direction.z);
     }
 
-    // Keeps the shooter and the current target in frame, moving smoothly between kills.
     private void LateUpdate()
     {
         if (!UsesTrailerDriver || player == null || Camera.main == null || trailerCameraOffset == Vector3.zero)
@@ -392,10 +354,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
     {
         if (IsRealActionCapture)
         {
-            // Authentic action capture: start a later mission with the same
-            // one-screen overdrive state awarded by the rewarded-ad callback.
-            // The simulator will supply real taps through the normal input
-            // path; this driver does not synthesize projectiles or impacts.
             TreadShredProgress.Ensure().Progression.AddSupply(TreadShred.Progression.SupplyTrack.Overdrive);
             TreadShredBoosts.Current.ArmRedeploy();
             SceneManager.LoadScene("Lv26", LoadSceneMode.Single);
@@ -456,10 +414,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         }
         if (IsRealActionCapture)
         {
-            // Keep the authentic player fire/explosion sequence alive long
-            // enough to photograph. Enemy weapons remain untouched in normal
-            // builds; this capture-only mode disables their fire so the frame
-            // is not lost to an unrelated early death.
             var enemyWeapons = FindObjectsByType<BulletEnemy>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (var i = 0; i < enemyWeapons.Length; i++)
                 enemyWeapons[i].enabled = false;
@@ -496,10 +450,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
 
         if (IsRealActionCapture)
         {
-            // Some legacy later-level scenes ship with the result panel
-            // enabled in the serialized scene. Keep the authentic mission
-            // visible for this capture and let player-fired rounds determine
-            // the actual hit/explosion frame.
             if (score != null)
             {
                 if (score.VictoryofFail != null)
@@ -560,7 +510,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         }
     }
 
-    // Logs frames before and after the tap, so a frozen game shows up in the capture log.
     private System.Collections.IEnumerator TapLeaderboard()
     {
         yield return new WaitForSeconds(3f);
@@ -572,7 +521,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         Debug.Log($"[STORE_CAPTURE] four seconds after tap frame={Time.frameCount} timeScale={Time.timeScale}");
     }
 
-    // Sample rows exercise the layout: long names, big scores, and the player below the top 25.
     private void ShowSampleLeaderboard()
     {
         string[] first = { "IRON", "GHOST", "STEEL", "RAPID", "NIGHT", "STORM", "BRAVO", "DELTA" };
@@ -588,7 +536,6 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
 
     private bool ShowsOverdriveOffer => mode == OverdriveConfirm || mode == OverdriveActive;
 
-    // Taps the offer through its real button and, for the active shot, confirms the real dialog.
     private System.Collections.IEnumerator UseOverdriveOffer(ManagerScore score)
     {
         yield return new WaitForSeconds(3.5f);
@@ -638,4 +585,7 @@ public sealed class TreadShredStoreCaptureMode : MonoBehaviour
         if (body != null)
             body.linearVelocity = direction * 15f;
     }
+#else
+    public static bool IsInstalled => false;
+#endif
 }

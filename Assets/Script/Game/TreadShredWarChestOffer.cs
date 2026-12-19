@@ -6,16 +6,8 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-047-AC-04, D-037-AC-04: a one-time pack's reveal, opened as an interstitial: the War Chest (below) and the Starter
-/// Pack (TreadShredStarterOffer). Each item lands one at a time with its worth, then the total, the price and the
-/// buttons; NOT NOW (and Back) wait until the last item has landed. Closes itself once the pack is bought or off sale.
-/// Over a mission it can lead with the free test drive (D-047-AC-05, D-037-AC-08), and when a drive ends it opens again
-/// to sell what the player just used.
-/// </summary>
 public abstract class TreadShredStackOffer : MonoBehaviour
 {
-    /// <summary>Every item, the total and both buttons have landed.</summary>
     public bool Revealed { get; private set; }
 
     private readonly List<GameObject> reveal = new List<GameObject>();
@@ -24,30 +16,25 @@ public abstract class TreadShredStackOffer : MonoBehaviour
     private Button buyButton;
     private System.Action<string> showStatus;
     private Font font;
+    private bool lastInteractable;
+    private bool interactableInitialized;
 
-    /// <summary>The line under the title, which a pack with a countdown rewrites each frame.</summary>
     protected Text SubtitleText { get; private set; }
 
-    // After a test drive: what closing it does (replay the mission without the gear, or go on).
     protected System.Action onClosed;
 
     protected abstract SupplyStack Stack { get; }
 
-    /// <summary>The pack can still be bought; once it cannot, the reveal closes.</summary>
     protected abstract bool OnSale { get; }
 
-    /// <summary>Records the offer being shown (D-021).</summary>
     protected abstract void Shown(TreadShredStore store);
 
-    /// <summary>Starts the free test drive of the mission on screen.</summary>
     protected abstract void TestDrive(Font driveFont);
 
-    /// <summary>Runs as the reveal opens and each frame while it is open.</summary>
     protected virtual void Tick()
     {
     }
 
-    /// <param name="offerDrive">Over a mission the free test drive leads; everywhere else the purchase stands alone.</param>
     protected void Build(RectTransform root, Font font, string subtitle, bool offerDrive)
     {
         this.font = font;
@@ -64,7 +51,6 @@ public abstract class TreadShredStackOffer : MonoBehaviour
             new Vector2(1400f, 40f), 30, font);
         SubtitleText.color = TreadShredUi.AccentColor;
 
-        // Down the left, then down the right, in the order they land.
         var perColumn = (Stack.Items.Count + 1) / 2;
         for (var index = 0; index < Stack.Items.Count; index++)
         {
@@ -107,7 +93,6 @@ public abstract class TreadShredStackOffer : MonoBehaviour
         }
         else
         {
-            // Experience first: the free drive leads, the purchase stands beside it.
             var drive = TreadShredUi.CreateButton(WarChest.TestDriveButton, panel, new Vector2(-345f, -300f), new Vector2(660f, 110f),
                 40, font, StartDrive);
             TreadShredUi.StylePrimary(drive);
@@ -134,23 +119,24 @@ public abstract class TreadShredStackOffer : MonoBehaviour
         reveal.Add(element);
     }
 
-    // Unscaled time: the result screen may have stopped the game's clock.
     private IEnumerator Reveal()
     {
-        var vibration = PlayerPrefs.GetFloat("Vibrate") == 0; // LoadLv.VibrationEnabled's setting
+        var vibration = PlayerPrefs.GetFloat("Vibrate") == 0;
+        var revealWait = new WaitForSecondsRealtime(WarChest.RevealSeconds);
         for (var index = 0; index < reveal.Count; index++)
         {
-            yield return new WaitForSecondsRealtime(WarChest.RevealSeconds);
+            revealWait.Reset();
+            yield return revealWait;
             reveal[index].SetActive(true);
             StartCoroutine(Land(reveal[index].transform));
             TreadShredHaptics.Pulse(index < Stack.Items.Count ? HapticPulse.Hit : HapticPulse.Kill, vibration);
         }
-        yield return new WaitForSecondsRealtime(WarChest.RevealSeconds);
+        revealWait.Reset();
+        yield return revealWait;
         notNow.SetActive(true);
         Revealed = true;
     }
 
-    // Each item slams in: oversized, then down to its size.
     private static IEnumerator Land(Transform element)
     {
         const float duration = 0.18f;
@@ -165,14 +151,18 @@ public abstract class TreadShredStackOffer : MonoBehaviour
 
     protected void Update()
     {
-        // Its sale ended (the Starter Pack once bought or its window over). Buying closes it through BuyPack's callback,
-        // which is how the War Chest closes: it stays on sale (D-047-AC-02).
         if (!OnSale)
         {
             Close();
             return;
         }
-        buyButton.interactable = !TreadShredStore.Ensure().PurchaseInProgress;
+        var interactable = !TreadShredStore.Ensure().PurchaseInProgress;
+        if (!interactableInitialized || interactable != lastInteractable)
+        {
+            interactableInitialized = true;
+            lastInteractable = interactable;
+            buyButton.interactable = interactable;
+        }
         Tick();
     }
 
@@ -189,7 +179,6 @@ public abstract class TreadShredStackOffer : MonoBehaviour
         TreadShredStore.Ensure().BuyPack(Stack.Pack, Close, showStatus);
     }
 
-    // D-047-AC-04, D-037-AC-04: Back closes it only once everything has landed, like NOT NOW.
     protected void Start() => TreadShredBack.Opened(this, () =>
     {
         if (Revealed)
@@ -199,7 +188,6 @@ public abstract class TreadShredStackOffer : MonoBehaviour
     protected void OnDestroy()
     {
         TreadShredBack.Closed(this);
-        // Closed while the sheet was opening: a delivery still equips the pack (D-011).
         if (TreadShredStore.Instance != null)
             TreadShredStore.Instance.Release(showStatus);
     }
@@ -215,17 +203,10 @@ public abstract class TreadShredStackOffer : MonoBehaviour
     }
 }
 
-/// <summary>
-/// D-047-AC-04: the War Chest interstitial, opened over the failure screen once a session while the chest is on sale.
-/// D-047-AC-05: after a loss it also offers the free test drive, and when a drive ends it opens again to sell what the
-/// player just used.
-/// </summary>
 public sealed class TreadShredWarChestOffer : TreadShredStackOffer
 {
-    /// <summary>D-047-AC-04: the chest has been offered this session; it is offered at most once per launch.</summary>
     public static bool ShownThisSession { get; set; }
 
-    /// <summary>Opens the interstitial after a lost mission when the War Chest is on sale and it has not been offered this session.</summary>
     public static bool ShowAfterLoss(Font font)
     {
         if (!WarChest.OpensAfterLoss(TreadShredAskFreeStart.MissionAskFree, ShownThisSession, TreadShredStore.Ensure().WarChestOnSale,
@@ -237,7 +218,6 @@ public sealed class TreadShredWarChestOffer : TreadShredStackOffer
         return true;
     }
 
-    /// <summary>D-047-AC-05: the reveal once a test drive ends; closing it (or buying) runs <paramref name="closed"/>.</summary>
     public static void ShowAfterTestDrive(Font font, System.Action closed)
     {
         if (!TreadShredStore.Ensure().WarChestOnSale)
@@ -251,8 +231,6 @@ public sealed class TreadShredWarChestOffer : TreadShredStackOffer
         offer.Build(root, font, WarChest.AfterDriveSubtitle, false);
     }
 
-    /// <summary>D-047-AC-06, D-047-AC-08: the reveal from the upgrades or result screen's button: the purchase alone, then
-    /// back to that screen.</summary>
     public static void ShowToBuy(Font font)
     {
         if (!TreadShredStore.Ensure().WarChestOnSale || FindFirstObjectByType<TreadShredWarChestOffer>() != null)
@@ -261,8 +239,6 @@ public sealed class TreadShredWarChestOffer : TreadShredStackOffer
         root.gameObject.AddComponent<TreadShredWarChestOffer>().Build(root, font, WarChest.Subtitle, false);
     }
 
-    /// <summary>D-047-AC-08: once the player has seen the War Chest, every result screen keeps WAR CHEST: price one tap
-    /// away, under LEADERBOARD, unless FREE WAR CHEST arrived on this screen (never both at once).</summary>
     public static void ResultScreen(RectTransform screen, Font font, bool freeWarChestShown = false)
     {
         var store = TreadShredStore.Ensure();
@@ -291,7 +267,6 @@ public sealed class TreadShredWarChestOffer : TreadShredStackOffer
     protected override void TestDrive(Font driveFont) => TreadShredTestDrive.Begin(driveFont);
 }
 
-// Removes a result-screen War Chest button at once when the War Chest goes off sale while the screen is open (D-047-AC-02).
 internal sealed class TreadShredWarChestButtonWatcher : MonoBehaviour
 {
     private void Update()

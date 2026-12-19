@@ -5,13 +5,9 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-017/D-018: full-screen upgrade shop for armor, firepower and speed.
-/// </summary>
 public sealed class TreadShredUpgradePanel : MonoBehaviour
 {
     private static readonly UpgradeTrack[] Tracks = { UpgradeTrack.Armor, UpgradeTrack.Firepower, UpgradeTrack.Speed };
-    // Armor, Firepower and Speed, then Overdrive (D-017-AC-08).
     private static readonly float[] RowY = { 230f, 95f, -40f, -175f };
 
     private Font font;
@@ -21,6 +17,7 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
     private readonly Dictionary<UpgradeTrack, Text> levelTexts = new Dictionary<UpgradeTrack, Text>();
     private readonly Dictionary<UpgradeTrack, Text> effectTexts = new Dictionary<UpgradeTrack, Text>();
     private readonly Dictionary<UpgradeTrack, Button> buttons = new Dictionary<UpgradeTrack, Button>();
+    private readonly Dictionary<UpgradeTrack, Text> buttonLabels = new Dictionary<UpgradeTrack, Text>();
     private UpgradePurchase shop;
     private Button undoButton;
     private Button warChestButton;
@@ -49,7 +46,6 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
 
         TreadShredUi.CreateText("UPGRADES", backdrop, new Vector2(0f, 420f), new Vector2(900f, 90f), 72, font)
             .color = TreadShredUi.TitleColor;
-        // D-018: what coins and gems are, one tap away.
         var note = TreadShredUi.CreateButton(ProgressionLabels.CurrencyNoteTitle, backdrop, new Vector2(575f, 420f),
             new Vector2(230f, 70f), 24, font,
             () => TreadShredNotePanel.Show(ProgressionLabels.CurrencyNoteTitle, ProgressionLabels.CurrencyNote(), font));
@@ -61,7 +57,6 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
         for (var i = 0; i < Tracks.Length; i++)
         {
             var track = Tracks[i];
-            // D-034: the upgrade working, looping at the start of its row; tapping it opens the sales screen.
             TreadShredSalesClip.Create(backdrop, new Vector2(-595f, RowY[i]), new Vector2(190f, 107f),
                 SalesPitches.ForTrack(track), font, () => OpenSalesScreen(track));
             var name = TreadShredUi.CreateText(ProgressionLabels.Track(track), backdrop, new Vector2(-335f, RowY[i] + 20f),
@@ -74,13 +69,13 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
             effectTexts[track] = TreadShredUi.CreateText(string.Empty, backdrop, new Vector2(25f, RowY[i]),
                 new Vector2(400f, 60f), 26, font);
             TreadShredUi.ShrinkToFit(effectTexts[track], 18);
-            // Columns stay within +/-700 reference units so a 4:3 iPad shows all of them.
             buttons[track] = TreadShredUi.CreateButton(string.Empty, backdrop, new Vector2(465f, RowY[i]),
                 new Vector2(450f, 100f), 26, font, () => Upgrade(track));
-            TreadShredUi.ShrinkToFit(buttons[track].GetComponentInChildren<Text>(), 18);
+            var buttonLabel = buttons[track].GetComponentInChildren<Text>();
+            buttonLabels[track] = buttonLabel;
+            TreadShredUi.ShrinkToFit(buttonLabel, 18);
         }
 
-        // D-017-AC-08: Overdrive is in the list too, so a player who looks for more power here finds it.
         var overdriveY = RowY[Tracks.Length];
         TreadShredSalesClip.Create(backdrop, new Vector2(-595f, overdriveY), new Vector2(190f, 107f),
             SalesPitches.ForOffer(GemOffer.Overdrive), font, OpenOverdriveSalesScreen);
@@ -101,11 +96,9 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
         statusText.color = TreadShredUi.DetailColor;
         TreadShredUi.CreateButton("DONE", backdrop, new Vector2(0f, -390f), new Vector2(440f, 120f), 52, font,
             () => Destroy(gameObject));
-        // D-017-AC-06: shown while an upgrade made on this screen can still be given back.
         undoButton = TreadShredUi.CreateButton(ProgressionLabels.Undo, backdrop, new Vector2(-470f, -390f),
             new Vector2(300f, 100f), 30, font, Undo);
         TreadShredUi.ShrinkToFit(undoButton.GetComponentInChildren<Text>(), 18);
-        // D-047-AC-06: the War Chest stays for sale here, beside DONE, whenever it is on sale (bought or not).
         warChestButton = TreadShredUi.CreateButton(WarChest.StoreButton(TreadShredStore.Ensure().PriceFor(GemCatalog.WarChest)), backdrop,
             new Vector2(470f, -390f), new Vector2(330f, 100f), 30, font, () => TreadShredWarChestOffer.ShowToBuy(font));
         TreadShredUi.StylePrimary(warChestButton);
@@ -118,11 +111,8 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
         Refresh();
     }
 
-    // D-036 (P-8): the tap is the player saying "I want this". Coins apply at once (UNDO UPGRADE reverses it), gems
-    // the player already holds are confirmed once, and a purchase goes straight to the store's own sheet.
     internal void Upgrade(UpgradeTrack track) => Checkout(shop, track, font, () => statusText.text = string.Empty);
 
-    /// <summary>An upgrade tap's checkout (D-036), shared with the next-mission interstitial (D-040).</summary>
     internal static void Checkout(UpgradePurchase shop, UpgradeTrack track, Font font, System.Action beforeBuy)
     {
         var quote = Progression.Quote(track);
@@ -154,18 +144,12 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
             !TreadShredStore.Ensure().PurchaseInProgress, ActivateOverdrive);
     }
 
-    // D-036-AC-01: one price on the row and on its sales screen alike.
     private string ButtonLabel(UpgradeTrack track, bool maxed) => PricedLabel(track, maxed);
 
-    // D-045: the coin ladder's next level, or the supply held and what one more unit adds.
     internal static string PreviewLine(UpgradeTrack track) => Progression.BuysSupply(track)
         ? ProgressionLabels.SupplyPreview(track, Progression.Level(track), Progression.Supply((SupplyTrack)(int)track))
         : ProgressionLabels.Preview(track, Progression.Level(track));
 
-    /// <summary>
-    /// D-036-AC-01: an upgrade's one price.
-    /// Shared with the victory card's upgrade offer.
-    /// </summary>
     internal static string PricedLabel(UpgradeTrack track, bool maxed)
     {
         var store = TreadShredStore.Ensure();
@@ -180,10 +164,8 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
         Refresh();
     }
 
-    // D-034: the sales screen's button is the row's own upgrade, with the same label and purchase.
     private void OpenSalesScreen(UpgradeTrack track)
     {
-        // D-045: nothing is ever maxed; armor and a track at level 10 sell supply.
         TreadShredSalesScreen.Show(SalesPitches.ForTrack(track), font,
             ButtonLabel(track, false), PreviewLine(track),
             !TreadShredStore.Ensure().PurchaseInProgress, () => Upgrade(track));
@@ -194,11 +176,9 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
         statusText.text = Progression.BuysSupply(track)
             ? ProgressionLabels.Track(track) + " " + ProgressionLabels.SupplyUnit(track) + " ADDED"
             : ProgressionLabels.Track(track) + " UPGRADED TO LEVEL " + Progression.Level(track);
-        // Progress redraws the screen before the upgrade is recorded for undo; redraw once it is.
         Refresh();
     }
 
-    // Upgrades become final when the screen closes; only those are reported, so undone ones never count.
     internal static void LogPurchase(UpgradeReceipt receipt)
     {
         var quote = receipt.Quote;
@@ -214,30 +194,28 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
 
     private void Refresh()
     {
+        var store = TreadShredStore.Ensure();
+        var interactable = !store.PurchaseInProgress;
         coinsText.text = ProgressionLabels.Coins(Progression.Coins);
-        gemsText.text = OfferLabels.Owned(TreadShredStore.Ensure().Wallet.Balance);
+        gemsText.text = OfferLabels.Owned(store.Wallet.Balance);
         foreach (var track in Tracks)
         {
-            // D-045: the supply held; without any, firepower and speed show their coin level (LEVEL 10 / 10 when it tops
-            // out) and armor, which has no coin ladder, NO SUPPLY.
             var supply = Progression.Supply((SupplyTrack)(int)track);
             levelTexts[track].text = supply > 0 || ProgressionRules.GemOnly(track)
                 ? ProgressionLabels.SupplyLine(supply, Progression.SupplyMissionsLeft((SupplyTrack)(int)track))
                 : "LEVEL " + Progression.Level(track) + " / " + ProgressionRules.LevelsPerTrack;
             effectTexts[track].text = PreviewLine(track);
-            TreadShredUi.SetLabel(buttons[track], ButtonLabel(track, false));
-            // Locked while the store sheet is open, so a slow sheet never invites a second purchase.
-            buttons[track].interactable = !TreadShredStore.Ensure().PurchaseInProgress;
+            buttonLabels[track].text = ButtonLabel(track, false);
+            buttons[track].interactable = interactable;
         }
         undoButton.gameObject.SetActive(shop != null && shop.CanUndo);
         warChestButton.gameObject.SetActive(TreadShredStore.Ensure().WarChestOnSale);
-        // D-045: Overdrive is supply too, so more can always be added.
         var overdrive = Progression.Supply(SupplyTrack.Overdrive);
         overdriveState.text = overdrive > 0
             ? ProgressionLabels.SupplyLine(overdrive, Progression.SupplyMissionsLeft(SupplyTrack.Overdrive))
             : OfferLabels.ForNextMission;
         TreadShredUi.SetLabel(overdriveButton, TreadShredOverdrive.ButtonLabel());
-        overdriveButton.interactable = !TreadShredStore.Ensure().PurchaseInProgress;
+        overdriveButton.interactable = interactable;
     }
 
     private void OnBalanceChanged(int balance)

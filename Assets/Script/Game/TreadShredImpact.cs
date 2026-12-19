@@ -1,23 +1,25 @@
 using System.Collections;
 using TreadShred.Progression;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-027: heavy combat feedback. Camera shake on hits and kills, a kill
-/// freeze-frame, a debris burst (an enemy tank is wrecked, TreadShredWreck) and a TARGET DESTROYED callout.
-/// </summary>
 [DefaultExecutionOrder(1000)]
 public sealed class TreadShredImpact : MonoBehaviour
 {
     private const float ShakeAmplitude = 0.35f;
     private const int DebrisPieces = 10;
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
 
     private static TreadShredImpact instance;
+    private static Mesh debrisMesh;
+    private static Material debrisMaterial;
+    private static MaterialPropertyBlock debrisPropertyBlock;
 
     private float shakeUntil;
     private float shakeDuration;
     private Vector3 appliedOffset;
+    private Camera cachedCamera;
     private Transform shakenCamera;
     private RectTransform calloutOverlay;
     private Text callout;
@@ -25,6 +27,7 @@ public sealed class TreadShredImpact : MonoBehaviour
     private Coroutine calloutRoutine;
     private Coroutine clearRoutine;
     private bool frozen;
+    private readonly WaitForSecondsRealtime freezeWait = new WaitForSecondsRealtime(ImpactRules.KillFreezeFrame);
 
     private static TreadShredImpact Ensure()
     {
@@ -36,12 +39,10 @@ public sealed class TreadShredImpact : MonoBehaviour
     public static void HitTaken()
     {
         Ensure().Shake(ImpactRules.ShakeOnHitTaken);
-        // Kill paths already pulse through Rung; hits taken did not (D-027-AC-03).
         if (ManagerScore.instance != null)
             ManagerScore.instance.Rung(HapticPulse.Hit);
     }
 
-    /// <summary>A kill: the destroyed tank passes itself and its explosion so it is wrecked (D-027-AC-02).</summary>
     public static void Kill(Vector3 position, GameObject tank = null, GameObject explosion = null)
     {
         var impact = Ensure();
@@ -50,8 +51,6 @@ public sealed class TreadShredImpact : MonoBehaviour
             TreadShredWreck.Spawn(tank, explosion);
         else
             impact.SpawnDebris(position);
-        // The kill's points appear with it (D-032-AC-01).
-        // A shell still in flight can land after the mission ends; the result screen stays clean (D-013-AC-04).
         if (!missionOver)
             impact.ShowCallout(ScoreRules.KillCallout(ScoreRules.KillValue(TreadShredProgress.Ensure().SelectedTier)));
         if (!impact.frozen)
@@ -64,16 +63,25 @@ public sealed class TreadShredImpact : MonoBehaviour
         shakeUntil = Time.unscaledTime + duration;
     }
 
-    // Runs after camera follow; removes last frame's offset before applying a
-    // new one so a fixed camera never drifts.
+    private Transform ActiveCameraTransform()
+    {
+        if (cachedCamera == null || !cachedCamera.isActiveAndEnabled)
+            cachedCamera = Camera.main;
+        return cachedCamera != null ? cachedCamera.transform : null;
+    }
+
     private void LateUpdate()
     {
-        var camera = Camera.main != null ? Camera.main.transform : null;
+        var shaking = Time.unscaledTime < shakeUntil;
+        if (!shaking && appliedOffset == Vector3.zero)
+            return;
+
+        var camera = ActiveCameraTransform();
         if (shakenCamera != null && shakenCamera == camera)
             shakenCamera.position -= appliedOffset;
         appliedOffset = Vector3.zero;
         shakenCamera = camera;
-        if (camera == null || Time.unscaledTime >= shakeUntil)
+        if (camera == null || !shaking)
             return;
 
         var strength = ShakeAmplitude * (shakeUntil - Time.unscaledTime) / shakeDuration;
@@ -86,24 +94,84 @@ public sealed class TreadShredImpact : MonoBehaviour
         frozen = true;
         var previous = Time.timeScale;
         Time.timeScale = 0f;
-        yield return new WaitForSecondsRealtime(ImpactRules.KillFreezeFrame);
-        // A revive offer or pause may have taken over time while frozen.
+        freezeWait.Reset();
+        yield return freezeWait;
         if (Time.timeScale == 0f)
             Time.timeScale = previous;
         frozen = false;
     }
 
+    private static Mesh DebrisMesh()
+    {
+        if (debrisMesh != null)
+            return debrisMesh;
+        const float h = 0.5f;
+        debrisMesh = new Mesh
+        {
+            name = "DebrisCube",
+            vertices = new[]
+            {
+                new Vector3(-h, -h,  h), new Vector3( h, -h,  h), new Vector3( h,  h,  h), new Vector3(-h,  h,  h),
+                new Vector3( h, -h, -h), new Vector3(-h, -h, -h), new Vector3(-h,  h, -h), new Vector3( h,  h, -h),
+                new Vector3(-h,  h,  h), new Vector3( h,  h,  h), new Vector3( h,  h, -h), new Vector3(-h,  h, -h),
+                new Vector3(-h, -h, -h), new Vector3( h, -h, -h), new Vector3( h, -h,  h), new Vector3(-h, -h,  h),
+                new Vector3(-h, -h, -h), new Vector3(-h, -h,  h), new Vector3(-h,  h,  h), new Vector3(-h,  h, -h),
+                new Vector3( h, -h,  h), new Vector3( h, -h, -h), new Vector3( h,  h, -h), new Vector3( h,  h,  h)
+            },
+            normals = new[]
+            {
+                Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward,
+                Vector3.back, Vector3.back, Vector3.back, Vector3.back,
+                Vector3.up, Vector3.up, Vector3.up, Vector3.up,
+                Vector3.down, Vector3.down, Vector3.down, Vector3.down,
+                Vector3.left, Vector3.left, Vector3.left, Vector3.left,
+                Vector3.right, Vector3.right, Vector3.right, Vector3.right
+            },
+            triangles = new[]
+            {
+                 0,  1,  2,  0,  2,  3,
+                 4,  5,  6,  4,  6,  7,
+                 8,  9, 10,  8, 10, 11,
+                12, 13, 14, 12, 14, 15,
+                16, 17, 18, 16, 18, 19,
+                20, 21, 22, 20, 22, 23
+            }
+        };
+        debrisMesh.RecalculateBounds();
+        return debrisMesh;
+    }
+
+    private static Material DebrisMaterial()
+    {
+        if (debrisMaterial != null)
+            return debrisMaterial;
+        var shader = Shader.Find("TreadShred/SparkUnlit") ?? Shader.Find("Standard");
+        debrisMaterial = new Material(shader) { color = Color.white, enableInstancing = true };
+        return debrisMaterial;
+    }
+
     private void SpawnDebris(Vector3 position)
     {
+        var mesh = DebrisMesh();
+        var material = DebrisMaterial();
+        if (debrisPropertyBlock == null)
+            debrisPropertyBlock = new MaterialPropertyBlock();
+        var dark = new Color(0.08f, 0.08f, 0.08f);
+        var hot = new Color(1f, 0.36f, 0.08f);
         for (var i = 0; i < DebrisPieces; i++)
         {
-            var piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(piece.GetComponent<Collider>());
+            var piece = new GameObject("DebrisPiece");
             piece.transform.position = position + Random.insideUnitSphere * 0.4f + Vector3.up * 0.5f;
             piece.transform.localScale = Vector3.one * Random.Range(0.12f, 0.3f);
             piece.transform.rotation = Random.rotation;
-            var renderer = piece.GetComponent<Renderer>();
-            renderer.material.color = Color.Lerp(new Color(0.08f, 0.08f, 0.08f), new Color(1f, 0.36f, 0.08f), Random.value * 0.4f);
+            piece.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = piece.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            debrisPropertyBlock.Clear();
+            debrisPropertyBlock.SetColor(ColorId, Color.Lerp(dark, hot, Random.value * 0.4f));
+            renderer.SetPropertyBlock(debrisPropertyBlock);
             var body = piece.AddComponent<Rigidbody>();
             body.AddExplosionForce(9f, position, 3f, 1.5f, ForceMode.Impulse);
             body.AddTorque(Random.insideUnitSphere * 8f, ForceMode.Impulse);
@@ -119,23 +187,24 @@ public sealed class TreadShredImpact : MonoBehaviour
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += (scene, mode) => missionOver = false;
     }
 
-    /// <summary>The result screen is opening: clear any callout so nothing sits over its text (D-013-AC-04).</summary>
     public static void MissionOver()
     {
         missionOver = true;
         var impact = Ensure();
-        foreach (var line in new[] { impact.callout, impact.clearCallout })
-        {
-            if (line != null)
-                line.color = new Color(line.color.r, line.color.g, line.color.b, 0f);
-        }
+        HideLine(impact.callout);
+        HideLine(impact.clearCallout);
         if (impact.calloutRoutine != null)
             impact.StopCoroutine(impact.calloutRoutine);
         if (impact.clearRoutine != null)
             impact.StopCoroutine(impact.clearRoutine);
     }
 
-    /// <summary>D-032-AC-01: the clear points appear the moment the last enemy falls.</summary>
+    private static void HideLine(Text line)
+    {
+        if (line != null)
+            line.color = new Color(line.color.r, line.color.g, line.color.b, 0f);
+    }
+
     public static void MissionClear(int points)
     {
         var impact = Ensure();

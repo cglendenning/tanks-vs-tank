@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine.UI;
 using TreadShred.Progression;
 
@@ -9,11 +10,20 @@ public class LoadLv : MonoBehaviour {
     bool isSoundStart;
     public AudioSource Outgame;
 
-
     public GameObject PanelMenu;
     public GameObject PanelStart;
     Animator anim;
     Coroutine restoreStartLayoutRoutine;
+    private readonly WaitForSecondsRealtime settingsLayoutWait = new WaitForSecondsRealtime(0.05f);
+    private bool layoutRefsCached;
+    private RectTransform cachedControlRect;
+    private RectTransform cachedOptionRect;
+    private RectTransform cachedStatsRect;
+    private RectTransform cachedPlayRect;
+    private GameObject cachedOptionBack;
+    private GameObject cachedBackStatic;
+    private GameObject cachedBackStaticAlt;
+    private GameObject cachedPanelStatics;
 
     private void LateUpdate()
     {
@@ -32,41 +42,43 @@ public class LoadLv : MonoBehaviour {
         }
         anim = GetComponent<Animator>();
 
+        var prefsChanged = false;
         if (PlayerPrefs.HasKey("Sound") == false)
         {
             PlayerPrefs.SetFloat("Sound", 0);
-            PlayerPrefs.Save();
+            prefsChanged = true;
         }
 
         if (PlayerPrefs.HasKey("Music") == false)
         {
             PlayerPrefs.SetFloat("Music", 0);
-            PlayerPrefs.Save();
+            prefsChanged = true;
         }
 
         if (PlayerPrefs.HasKey("Vibrate") == false)
         {
             PlayerPrefs.SetFloat("Vibrate", 0);
-            PlayerPrefs.Save();
+            prefsChanged = true;
         }
 
         if (PlayerPrefs.HasKey("Camera") == false)
         {
             PlayerPrefs.SetFloat("Camera", 0);
-            PlayerPrefs.Save();
+            prefsChanged = true;
         }
+
+        if (prefsChanged)
+            PlayerPrefs.Save();
 
         if (PlayerPrefs.GetFloat("Sound") == 0)
         {
             SoundOn.SetActive(true);
             SoundOff.SetActive(false);
-           
         }
         else
         {
             SoundOn.SetActive(false);
             SoundOff.SetActive(true);
-            
         }
 
         if (PlayerPrefs.GetFloat("Music") == 0)
@@ -84,16 +96,13 @@ public class LoadLv : MonoBehaviour {
 
         if (PlayerPrefs.GetFloat("Camera") == 0)
         {
-
             CameraFllow.SetActive(true);
             CameraFixed.SetActive(false);
-           
         }
         else
         {
             CameraFllow.SetActive(false);
             CameraFixed.SetActive(true);
-          
         }
 
         AudioListener.pause = Application.isBatchMode;
@@ -105,6 +114,7 @@ public class LoadLv : MonoBehaviour {
                 Outgame.Play();
         }
 
+        CacheStartLayoutRefs();
         RestoreStartScreenLayout();
         RestoreSettingsInteractivity();
         if (PanelStart != null)
@@ -132,7 +142,7 @@ public class LoadLv : MonoBehaviour {
         TreadShredStarterOffer.ShowIfOnSale(font);
     }
 
-    private readonly System.Collections.Generic.List<GameObject> commandButtons = new System.Collections.Generic.List<GameObject>();
+    private readonly List<GameObject> commandButtons = new List<GameObject>();
 
     private void ShowCommandButtons(bool visible)
     {
@@ -172,7 +182,6 @@ public class LoadLv : MonoBehaviour {
         {
             PanelStart.SetActive(false);
             PanelMenu.SetActive(true);
-            
         }
         else
         {
@@ -181,7 +190,7 @@ public class LoadLv : MonoBehaviour {
             RestoreStartScreenLayout();
         }
     }
-  
+
     public void PlayToMenu()
     {
         PanelStart.SetActive(false);
@@ -210,38 +219,69 @@ public class LoadLv : MonoBehaviour {
         for (var i = 0; i < 24; i++)
         {
             RestoreStartScreenLayout();
-            yield return new WaitForSecondsRealtime(0.05f);
+            settingsLayoutWait.Reset();
+            yield return settingsLayoutWait;
         }
 
         RestoreStartScreenLayout();
         restoreStartLayoutRoutine = null;
     }
 
+    private void CacheStartLayoutRefs()
+    {
+        if (layoutRefsCached || PanelStart == null)
+            return;
+        layoutRefsCached = true;
+        var root = PanelStart.transform;
+        var control = root.Find("Control");
+        if (control != null)
+        {
+            cachedControlRect = control.GetComponent<RectTransform>();
+            var option = control.Find("Option");
+            var stats = control.Find("Stats");
+            var play = control.Find("Play");
+            cachedOptionRect = option != null ? option.GetComponent<RectTransform>() : null;
+            cachedStatsRect = stats != null ? stats.GetComponent<RectTransform>() : null;
+            cachedPlayRect = play != null ? play.GetComponent<RectTransform>() : null;
+        }
+        var optionBack = root.Find("BackOption");
+        cachedOptionBack = optionBack != null ? optionBack.gameObject : null;
+        var backStatic = root.Find("BackStatic");
+        cachedBackStatic = backStatic != null ? backStatic.gameObject : null;
+        var backStaticAlt = root.Find("BackStatic (1)");
+        cachedBackStaticAlt = backStaticAlt != null ? backStaticAlt.gameObject : null;
+        var panelStatics = root.Find("PanelStatics");
+        cachedPanelStatics = panelStatics != null ? panelStatics.gameObject : null;
+    }
+
     private void RestoreStartScreenLayout()
     {
         if (PanelStart == null)
             return;
-
-        var control = PanelStart.transform.Find("Control");
-        if (control == null)
+        CacheStartLayoutRefs();
+        if (cachedControlRect == null)
             return;
 
-        var controlRect = control.GetComponent<RectTransform>();
-        if (controlRect != null)
-        {
-            controlRect.anchorMin = Vector2.zero;
-            controlRect.anchorMax = Vector2.one;
-            controlRect.offsetMin = Vector2.zero;
-            controlRect.offsetMax = Vector2.zero;
-            controlRect.anchoredPosition = Vector2.zero;
-            controlRect.sizeDelta = Vector2.zero;
-            controlRect.localRotation = Quaternion.identity;
-            controlRect.localScale = Vector3.one;
-        }
+        if (cachedControlRect.anchorMin != Vector2.zero)
+            cachedControlRect.anchorMin = Vector2.zero;
+        if (cachedControlRect.anchorMax != Vector2.one)
+            cachedControlRect.anchorMax = Vector2.one;
+        if (cachedControlRect.offsetMin != Vector2.zero)
+            cachedControlRect.offsetMin = Vector2.zero;
+        if (cachedControlRect.offsetMax != Vector2.zero)
+            cachedControlRect.offsetMax = Vector2.zero;
+        if (cachedControlRect.anchoredPosition != Vector2.zero)
+            cachedControlRect.anchoredPosition = Vector2.zero;
+        if (cachedControlRect.sizeDelta != Vector2.zero)
+            cachedControlRect.sizeDelta = Vector2.zero;
+        if (cachedControlRect.localRotation != Quaternion.identity)
+            cachedControlRect.localRotation = Quaternion.identity;
+        if (cachedControlRect.localScale != Vector3.one)
+            cachedControlRect.localScale = Vector3.one;
 
-        RestoreStartControl(control.Find("Option"), new Vector2(0.20f, 0.21f), 164f);
-        RestoreStartControl(control.Find("Stats"), new Vector2(0.50f, 0.10f), 108f);
-        RestoreStartControl(control.Find("Play"), new Vector2(0.80f, 0.22f), 186f);
+        RestoreStartControl(cachedOptionRect, new Vector2(0.20f, 0.21f), 164f);
+        RestoreStartControl(cachedStatsRect, new Vector2(0.50f, 0.10f), 108f);
+        RestoreStartControl(cachedPlayRect, new Vector2(0.80f, 0.22f), 186f);
     }
 
     private void RestoreSettingsInteractivity()
@@ -283,40 +323,37 @@ public class LoadLv : MonoBehaviour {
         if (PanelMenu != null && PanelMenu.activeInHierarchy)
             return false;
 
-        var optionBack = PanelStart.transform.Find("BackOption");
-        if (optionBack != null && optionBack.gameObject.activeInHierarchy)
+        CacheStartLayoutRefs();
+        if (cachedOptionBack != null && cachedOptionBack.activeInHierarchy)
             return false;
-
-        var backStatic = PanelStart.transform.Find("BackStatic");
-        if (backStatic != null && backStatic.gameObject.activeInHierarchy)
+        if (cachedBackStatic != null && cachedBackStatic.activeInHierarchy)
             return false;
-
-        var backStaticAlt = PanelStart.transform.Find("BackStatic (1)");
-        if (backStaticAlt != null && backStaticAlt.gameObject.activeInHierarchy)
+        if (cachedBackStaticAlt != null && cachedBackStaticAlt.activeInHierarchy)
             return false;
-
-        var panelStatics = PanelStart.transform.Find("PanelStatics");
-        return panelStatics == null || !panelStatics.gameObject.activeInHierarchy;
+        return cachedPanelStatics == null || !cachedPanelStatics.activeInHierarchy;
     }
 
-    private static void RestoreStartControl(Transform control, Vector2 anchor, float size)
+    private static void RestoreStartControl(RectTransform rect, Vector2 anchor, float size)
     {
-        if (control == null)
-            return;
-
-        var rect = control.GetComponent<RectTransform>();
         if (rect == null)
             return;
 
-        rect.anchorMin = anchor;
-        rect.anchorMax = anchor;
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = Vector2.zero;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        rect.sizeDelta = new Vector2(size, size);
-        rect.localRotation = Quaternion.identity;
-        rect.localScale = Vector3.one;
+        var center = new Vector2(0.5f, 0.5f);
+        var targetSize = new Vector2(size, size);
+        if (rect.anchorMin != anchor)
+            rect.anchorMin = anchor;
+        if (rect.anchorMax != anchor)
+            rect.anchorMax = anchor;
+        if (rect.pivot != center)
+            rect.pivot = center;
+        if (rect.anchoredPosition != Vector2.zero)
+            rect.anchoredPosition = Vector2.zero;
+        if (rect.sizeDelta != targetSize)
+            rect.sizeDelta = targetSize;
+        if (rect.localRotation != Quaternion.identity)
+            rect.localRotation = Quaternion.identity;
+        if (rect.localScale != Vector3.one)
+            rect.localScale = Vector3.one;
     }
 
     public Text ScoreStatic;
@@ -349,11 +386,7 @@ public class LoadLv : MonoBehaviour {
         {
             RankStatic.text = "RANK: PRIVATE";
         }
-	
-	
     }
-
-
 
     public void StaticBack()
     {
@@ -441,6 +474,6 @@ public class LoadLv : MonoBehaviour {
 
     public void ExitGame()
     {
-         Application.Quit(); 
+        Application.Quit();
     }
 }
