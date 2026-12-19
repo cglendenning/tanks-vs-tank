@@ -17,9 +17,11 @@ public class ThrowSimulation : MonoBehaviour
 
     private BoxCollider selfCollider;
     private BoxCollider targetCollider;
+    private bool isPlayer;
 
     void Start()
     {
+        isPlayer = CompareTag("player");
         selfCollider = GetComponent<BoxCollider>();
         if (Target != null)
             targetCollider = Target.GetComponent<BoxCollider>();
@@ -27,7 +29,7 @@ public class ThrowSimulation : MonoBehaviour
 
     void Update()
     {
-        if (CompareTag("player") || Target == null)
+        if (isPlayer || Target == null)
             return;
 
         if (selfCollider == null)
@@ -41,7 +43,7 @@ public class ThrowSimulation : MonoBehaviour
             if (timecount > timedelay)
             {
                 timecount = 0f;
-                StartCoroutine(SimulateProjectile2());
+                StartCoroutine(SimulateProjectile2(pooled: false));
             }
         }
     }
@@ -49,39 +51,55 @@ public class ThrowSimulation : MonoBehaviour
     public void CallFromPlayer(Vector3 target)
     {
         Target.position = target;
-        StartCoroutine(SimulateProjectile2());
+        StartCoroutine(SimulateProjectile2(pooled: true));
     }
 
-    IEnumerator SimulateProjectile2()
+    IEnumerator SimulateProjectile2(bool pooled)
     {
-        var shell = Instantiate(Bullet, transform.position, Quaternion.identity);
-        shell.SetActive(true);
-        shell.transform.position = myTransform.position;
+        GameObject shell;
+        ProjectileImpact.PooledArcShell pooledShell = null;
+        var generation = 0;
+        if (pooled)
+        {
+            pooledShell = ProjectileImpact.AcquireArcShell(Bullet, myTransform.position, out generation);
+            shell = pooledShell.gameObject;
+        }
+        else
+        {
+            shell = Instantiate(Bullet, myTransform.position, Quaternion.identity);
+            shell.SetActive(true);
+        }
 
         var targetDistance = Vector3.Distance(shell.transform.position, Target.position);
-        var projectileVelocity = targetDistance / (Mathf.Sin(2f * firingAngle * Mathf.Deg2Rad) / gravity);
-        var vx = Mathf.Sqrt(projectileVelocity) * Mathf.Cos(firingAngle * Mathf.Deg2Rad);
-        var vy = Mathf.Sqrt(projectileVelocity) * Mathf.Sin(firingAngle * Mathf.Deg2Rad);
+        var angleRad = firingAngle * Mathf.Deg2Rad;
+        var projectileVelocity = targetDistance / (Mathf.Sin(2f * angleRad) / gravity);
+        var speed = Mathf.Sqrt(projectileVelocity);
+        var vx = speed * Mathf.Cos(angleRad);
+        var vy = speed * Mathf.Sin(angleRad);
         var flightDuration = targetDistance / vx;
 
         shell.transform.rotation = Quaternion.LookRotation(Target.position - shell.transform.position);
 
         var elapsed = 0f;
-        while (elapsed < flightDuration && shell != null)
+        while (elapsed < flightDuration && (pooled ? pooledShell != null && pooledShell.IsAlive(generation) : shell != null))
         {
-            shell.transform.Translate(0f, (vy - gravity * elapsed) * Time.deltaTime, vx * Time.deltaTime);
-            elapsed += Time.deltaTime;
+            var dt = Time.deltaTime;
+            shell.transform.Translate(0f, (vy - gravity * elapsed) * dt, vx * dt);
+            elapsed += dt;
             yield return null;
         }
 
-        if (shell == null)
+        if (pooled ? pooledShell == null || !pooledShell.IsAlive(generation) : shell == null)
             yield break;
 
         var explosionPosition = shell.transform.position + new Vector3(0f, 2f, 0f);
-        Destroy(shell);
+        if (pooled)
+            pooledShell.Release();
+        else
+            Destroy(shell);
         if (MusicManager.instance != null)
             MusicManager.instance.ExplosionTank();
         if (PrefabExplosionBullet != null)
-            Instantiate(PrefabExplosionBullet, explosionPosition, ExplosionRotation);
+            ProjectileImpact.SpawnEffect(PrefabExplosionBullet, explosionPosition, ExplosionRotation);
     }
 }

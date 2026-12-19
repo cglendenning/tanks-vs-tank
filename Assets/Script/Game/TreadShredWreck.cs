@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 public static class TreadShredWreck
@@ -10,6 +9,7 @@ public static class TreadShredWreck
     private const int FragmentsAcross = 2;
     private const int Sparks = 20;
     private const int SubdivisionDepth = 4;
+    private const int MaxPooledSparks = 128;
     private const float PaintKept = 0.5f;
     private static readonly Color Charred = new Color(0.14f, 0.13f, 0.12f);
     private static readonly Color WhiteHot = new Color(1f, 0.78f, 0.45f) * 1.4f;
@@ -17,8 +17,13 @@ public static class TreadShredWreck
     private static readonly Color SparkHot = new Color(1f, 0.62f, 0.2f);
     private static readonly Color SparkCold = new Color(0.45f, 0.1f, 0.02f);
     private static readonly Color Fire = new Color(1f, 0.55f, 0.12f);
+    private static readonly float[] CookOffs = { 0.15f, 0.32f };
+    private static readonly Quaternion BlastRotation = Quaternion.Euler(-90f, 0f, 0f);
 
     private static readonly Dictionary<Mesh, (Mesh Mesh, Vector3 Centre)[]> Cut = new Dictionary<Mesh, (Mesh, Vector3)[]>();
+    private static readonly List<TreadShredDebris> ActiveDebris = new List<TreadShredDebris>();
+    private static readonly Stack<TreadShredDebris> SparkPool = new Stack<TreadShredDebris>();
+    private static WreckManager manager;
     private static Mesh sparkMesh;
     private static Material sparkMaterial;
 
@@ -51,8 +56,10 @@ public static class TreadShredWreck
             var mesh = part.GetComponent<MeshFilter>().sharedMesh;
             if (part == hull)
             {
-                foreach (var (fragment, centre) in Fragments(mesh))
+                var fragments = Fragments(mesh);
+                for (var f = 0; f < fragments.Length; f++)
                 {
+                    var (fragment, centre) = fragments[f];
                     var piece = Piece(part, fragment, centre, part.name + " fragment");
                     var outward = Outward(piece.transform.position, whole.center);
                     Burn(Fly(piece, ground, outward * Random.Range(2.5f, 6.5f) + Vector3.up * Random.Range(6f, 11f),
@@ -74,8 +81,36 @@ public static class TreadShredWreck
         Mark("Tread Shred Blast Ring", TreadShredDecal.Ring, new Color(0.45f, 0.38f, 0.3f, 0.6f), whole.center, ground, size * 0.6f,
             size * 3.6f, grow: 0.45f, life: 0.45f, fadeFrom: 0.1f);
 
-        var runner = new GameObject("Tread Shred Wreck").AddComponent<WreckRunner>();
-        runner.StartCoroutine(runner.Blast(whole.center, size, explosion));
+        EnsureManager().StartCoroutine(Blast(whole.center, size, explosion));
+    }
+
+    internal static void RegisterDebris(TreadShredDebris debris)
+    {
+        if (debris == null || debris.Registered)
+            return;
+        EnsureManager();
+        debris.Registered = true;
+        ActiveDebris.Add(debris);
+    }
+
+    internal static void ReleaseSpark(TreadShredDebris spark)
+    {
+        if (spark == null)
+            return;
+        if (SparkPool.Count >= MaxPooledSparks)
+        {
+            Object.Destroy(spark.gameObject);
+            return;
+        }
+        spark.gameObject.SetActive(false);
+        SparkPool.Push(spark);
+    }
+
+    private static WreckManager EnsureManager()
+    {
+        if (manager == null)
+            manager = new GameObject("Tread Shred Wreck Pool").AddComponent<WreckManager>();
+        return manager;
     }
 
     private static Vector3 Outward(Vector3 from, Vector3 centre)
@@ -120,9 +155,9 @@ public static class TreadShredWreck
 
     public static void EmberFrom(Vector3 at, float ground, float size)
     {
-        var ember = CreateSparkObject(at, new Vector3(0.04f, 0.04f, 0.08f) * Mathf.Max(1f, size / 2f));
-        var debris = Fly(ember, ground, Flat(Random.onUnitSphere).normalized * Random.Range(0.3f, 1.2f) + Vector3.up * Random.Range(2f, 4f),
-            Vector3.zero, Random.Range(0.5f, 0.9f));
+        var debris = AcquireSpark(at, new Vector3(0.04f, 0.04f, 0.08f) * Mathf.Max(1f, size / 2f));
+        debris.Launch(ground, Flat(Random.onUnitSphere).normalized * Random.Range(0.3f, 1.2f) + Vector3.up * Random.Range(2f, 4f),
+            Vector3.zero, Gravity, Random.Range(0.5f, 0.9f));
         debris.Rise();
         debris.AlignToFlight();
         debris.CoolFrom(SparkHot, SparkCold, 0.7f);
@@ -130,25 +165,43 @@ public static class TreadShredWreck
 
     private static void Spark(Vector3 centre, float ground, float size)
     {
-        var spark = CreateSparkObject(centre + Vector3.up * size * 0.2f,
+        var debris = AcquireSpark(centre + Vector3.up * size * 0.2f,
             new Vector3(0.045f, 0.045f, Random.Range(0.1f, 0.18f)) * Mathf.Max(1f, size / 2f));
         var velocity = Flat(Random.onUnitSphere).normalized * Random.Range(9f, 17f) + Vector3.up * Random.Range(3f, 9f);
-        var debris = Fly(spark, ground, velocity, Vector3.zero, Random.Range(0.35f, 0.65f));
+        debris.Launch(ground, velocity, Vector3.zero, Gravity, Random.Range(0.35f, 0.65f));
         debris.AlignToFlight();
         debris.CoolFrom(SparkHot, SparkCold, 0.6f);
     }
 
-    private static GameObject CreateSparkObject(Vector3 position, Vector3 scale)
+    private static TreadShredDebris AcquireSpark(Vector3 position, Vector3 scale)
     {
+        var mesh = SparkMesh();
+        var material = SparkMaterial();
+        while (SparkPool.Count > 0)
+        {
+            var pooled = SparkPool.Pop();
+            if (pooled == null)
+                continue;
+            var t = pooled.transform;
+            t.SetPositionAndRotation(position, Quaternion.identity);
+            t.localScale = scale;
+            pooled.EnsureSparkAssets(mesh, material);
+            pooled.gameObject.SetActive(true);
+            return pooled;
+        }
+
         var spark = new GameObject("Tread Shred Spark");
         spark.transform.position = position;
         spark.transform.localScale = scale;
-        spark.AddComponent<MeshFilter>().sharedMesh = SparkMesh();
+        var filter = spark.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
         var renderer = spark.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = SparkMaterial();
+        renderer.sharedMaterial = material;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
-        return spark;
+        var debris = spark.AddComponent<TreadShredDebris>();
+        debris.InitPooledSpark(filter, renderer);
+        return debris;
     }
 
     private static Mesh SparkMesh()
@@ -195,7 +248,8 @@ public static class TreadShredWreck
     {
         if (sparkMaterial != null)
             return sparkMaterial;
-        sparkMaterial = new Material(Shader.Find("Standard")) { color = Color.white, enableInstancing = true };
+        var shader = Shader.Find("TreadShred/SparkUnlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+        sparkMaterial = new Material(shader) { color = Color.white, enableInstancing = true };
         return sparkMaterial;
     }
 
@@ -221,7 +275,7 @@ public static class TreadShredWreck
 
     private static (Mesh Mesh, Vector3 Centre)[] Fragments(Mesh mesh)
     {
-        if (Cut.TryGetValue(mesh, out var done))
+        if (Cut.TryGetValue(mesh, out var done) && done.Length > 0 && done[0].Mesh != null)
             return done;
         if (!mesh.isReadable)
         {
@@ -229,13 +283,35 @@ public static class TreadShredWreck
             return Cut[mesh] = new[] { (mesh, Vector3.zero) };
         }
         var bounds = mesh.bounds;
-        var axes = new[] { 0, 1, 2 }.OrderByDescending(a => bounds.size[a]).ToArray();
+        var axis0 = 0;
+        var axis1 = 1;
+        var axis2 = 2;
+        if (bounds.size[axis1] > bounds.size[axis0])
+        {
+            var t = axis0;
+            axis0 = axis1;
+            axis1 = t;
+        }
+        if (bounds.size[axis2] > bounds.size[axis1])
+        {
+            var t = axis1;
+            axis1 = axis2;
+            axis2 = t;
+        }
+        if (bounds.size[axis1] > bounds.size[axis0])
+        {
+            var t = axis0;
+            axis0 = axis1;
+            axis1 = t;
+        }
+
         var positions = new List<Vector3>(mesh.vertices);
         var sourceNormals = mesh.normals;
         var sourceUvs = mesh.uv;
         var normalList = sourceNormals.Length == positions.Count ? new List<Vector3>(sourceNormals) : null;
         var uvList = sourceUvs.Length == positions.Count ? new List<Vector2>(sourceUvs) : null;
-        var longest = bounds.size[axes[1]] / FragmentsAcross * 0.75f;
+        var longest = bounds.size[axis1] / FragmentsAcross * 0.75f;
+        var longestSq = longest * longest;
         int Midpoint(int a, int b)
         {
             positions.Add((positions[a] + positions[b]) * 0.5f);
@@ -243,19 +319,22 @@ public static class TreadShredWreck
             uvList?.Add((uvList[a] + uvList[b]) * 0.5f);
             return positions.Count - 1;
         }
-        var subdivided = new List<int>[mesh.subMeshCount];
-        for (var sub = 0; sub < mesh.subMeshCount; sub++)
+
+        var subMeshCount = mesh.subMeshCount;
+        var subdivided = new List<int>[subMeshCount];
+        var pending = new Stack<(int A, int B, int C, int Depth)>();
+        for (var sub = 0; sub < subMeshCount; sub++)
         {
-            subdivided[sub] = new List<int>();
             var source = mesh.GetTriangles(sub);
-            var pending = new Stack<(int A, int B, int C, int Depth)>();
+            subdivided[sub] = new List<int>(source.Length);
             for (var t = 0; t < source.Length; t += 3)
                 pending.Push((source[t], source[t + 1], source[t + 2], 0));
             while (pending.Count > 0)
             {
                 var (a, b, c, depth) = pending.Pop();
-                var edge = Mathf.Max((positions[a] - positions[b]).magnitude, (positions[b] - positions[c]).magnitude, (positions[c] - positions[a]).magnitude);
-                if (edge <= longest || depth >= SubdivisionDepth)
+                var edgeSq = Mathf.Max((positions[a] - positions[b]).sqrMagnitude,
+                    Mathf.Max((positions[b] - positions[c]).sqrMagnitude, (positions[c] - positions[a]).sqrMagnitude));
+                if (edgeSq <= longestSq || depth >= SubdivisionDepth)
                 {
                     subdivided[sub].Add(a);
                     subdivided[sub].Add(b);
@@ -269,91 +348,180 @@ public static class TreadShredWreck
                 pending.Push((ab, bc, ca, depth + 1));
             }
         }
-        var vertices = positions.ToArray();
-        var normals = normalList != null ? normalList.ToArray() : new Vector3[0];
-        var uvs = uvList != null ? uvList.ToArray() : new Vector2[0];
-        int Cell(Vector3 p, int axis, int count) =>
-            Mathf.Clamp((int)((p[axis] - bounds.min[axis]) / Mathf.Max(bounds.size[axis], 1e-5f) * count), 0, count - 1);
 
-        var cells = new Dictionary<int, (Dictionary<int, int> Map, List<int>[] Triangles)>();
-        for (var sub = 0; sub < mesh.subMeshCount; sub++)
+        var hasNormals = normalList != null && normalList.Count == positions.Count;
+        var hasUvs = uvList != null && uvList.Count == positions.Count;
+        var minAxis0 = bounds.min[axis0];
+        var minAxis1 = bounds.min[axis1];
+        var invSize0 = 1f / Mathf.Max(bounds.size[axis0], 1e-5f);
+        var invSize1 = 1f / Mathf.Max(bounds.size[axis1], 1e-5f);
+
+        var cells = new Dictionary<int, FragmentCell>(FragmentsAlong * FragmentsAcross);
+        for (var sub = 0; sub < subMeshCount; sub++)
         {
             var triangles = subdivided[sub];
             for (var t = 0; t < triangles.Count; t += 3)
             {
-                var middle = (vertices[triangles[t]] + vertices[triangles[t + 1]] + vertices[triangles[t + 2]]) / 3f;
-                var key = Cell(middle, axes[0], FragmentsAlong) * FragmentsAcross + Cell(middle, axes[1], FragmentsAcross);
+                var i0 = triangles[t];
+                var i1 = triangles[t + 1];
+                var i2 = triangles[t + 2];
+                var middle = (positions[i0] + positions[i1] + positions[i2]) * (1f / 3f);
+                var c0 = Mathf.Clamp((int)((middle[axis0] - minAxis0) * invSize0 * FragmentsAlong), 0, FragmentsAlong - 1);
+                var c1 = Mathf.Clamp((int)((middle[axis1] - minAxis1) * invSize1 * FragmentsAcross), 0, FragmentsAcross - 1);
+                var key = c0 * FragmentsAcross + c1;
                 if (!cells.TryGetValue(key, out var cell))
                 {
-                    cell = (new Dictionary<int, int>(), Enumerable.Range(0, mesh.subMeshCount).Select(_ => new List<int>()).ToArray());
+                    var subTriangles = new List<int>[subMeshCount];
+                    for (var s = 0; s < subMeshCount; s++)
+                        subTriangles[s] = new List<int>();
+                    cell = new FragmentCell(subTriangles);
                     cells[key] = cell;
                 }
                 for (var k = 0; k < 3; k++)
                 {
                     var index = triangles[t + k];
                     if (!cell.Map.TryGetValue(index, out var mapped))
-                        cell.Map[index] = mapped = cell.Map.Count;
+                    {
+                        mapped = cell.Order.Count;
+                        cell.Map[index] = mapped;
+                        cell.Order.Add(index);
+                    }
                     cell.Triangles[sub].Add(mapped);
                 }
             }
         }
 
-        var fragments = new List<(Mesh, Vector3)>();
+        var fragments = new (Mesh, Vector3)[cells.Count];
+        var fragmentIndex = 0;
+        var fragmentName = mesh.name + " fragment";
         foreach (var cell in cells.Values)
         {
-            var order = cell.Map.OrderBy(pair => pair.Value).Select(pair => pair.Key).ToArray();
-            var centre = order.Aggregate(Vector3.zero, (sum, i) => sum + vertices[i]) / order.Length;
-            var fragment = new Mesh { name = mesh.name + " fragment" };
-            fragment.SetVertices(order.Select(i => vertices[i] - centre).ToList());
-            if (normals.Length == vertices.Length)
-                fragment.SetNormals(order.Select(i => normals[i]).ToList());
-            if (uvs.Length == vertices.Length)
-                fragment.SetUVs(0, order.Select(i => uvs[i]).ToList());
-            fragment.subMeshCount = mesh.subMeshCount;
-            for (var sub = 0; sub < mesh.subMeshCount; sub++)
+            var order = cell.Order;
+            var vertexCount = order.Count;
+            var sum = Vector3.zero;
+            for (var i = 0; i < vertexCount; i++)
+                sum += positions[order[i]];
+            var centre = sum / vertexCount;
+
+            var fragVertices = new List<Vector3>(vertexCount);
+            for (var i = 0; i < vertexCount; i++)
+                fragVertices.Add(positions[order[i]] - centre);
+
+            var fragment = new Mesh { name = fragmentName };
+            fragment.SetVertices(fragVertices);
+            if (hasNormals)
+            {
+                var fragNormals = new List<Vector3>(vertexCount);
+                for (var i = 0; i < vertexCount; i++)
+                    fragNormals.Add(normalList[order[i]]);
+                fragment.SetNormals(fragNormals);
+            }
+            if (hasUvs)
+            {
+                var fragUvs = new List<Vector2>(vertexCount);
+                for (var i = 0; i < vertexCount; i++)
+                    fragUvs.Add(uvList[order[i]]);
+                fragment.SetUVs(0, fragUvs);
+            }
+            fragment.subMeshCount = subMeshCount;
+            for (var sub = 0; sub < subMeshCount; sub++)
                 fragment.SetTriangles(cell.Triangles[sub], sub);
             fragment.RecalculateBounds();
-            fragments.Add((fragment, centre));
+            fragments[fragmentIndex++] = (fragment, centre);
         }
-        return Cut[mesh] = fragments.ToArray();
+        return Cut[mesh] = fragments;
     }
 
-    private sealed class WreckRunner : MonoBehaviour
+    private static IEnumerator Blast(Vector3 centre, float size, GameObject explosion)
     {
-        public IEnumerator Blast(Vector3 centre, float size, GameObject explosion)
+        if (explosion != null)
+            ProjectileImpact.SpawnEffect(explosion, centre, BlastRotation, null, 1.8f);
+        var light = new GameObject("Tread Shred Fire Flash").AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = Fire;
+        light.range = size * 5f;
+        light.transform.position = centre + Vector3.up * size;
+
+        var next = 0;
+        var elapsed = 0f;
+        while (elapsed < 0.7f)
         {
-            if (explosion != null)
-                Object.Instantiate(explosion, centre, Quaternion.Euler(-90, 0, 0)).transform.localScale *= 1.8f;
-            var light = new GameObject("Tread Shred Fire Flash").AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = Fire;
-            light.range = size * 8f;
-            light.transform.position = centre + Vector3.up * size;
-
-            var cookOffs = new[] { 0.15f, 0.32f };
-            var next = 0;
-            var elapsed = 0f;
-            while (elapsed < 0.7f)
+            if (light == null)
+                yield break;
+            light.intensity = 12f * (1f - elapsed / 0.7f);
+            if (next < CookOffs.Length && elapsed >= CookOffs[next] && explosion != null)
             {
-                light.intensity = 12f * (1f - elapsed / 0.7f);
-                if (next < cookOffs.Length && elapsed >= cookOffs[next] && explosion != null)
+                ProjectileImpact.SpawnEffect(explosion, centre + Flat(Random.onUnitSphere).normalized * size * 0.5f, BlastRotation);
+                next++;
+            }
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        if (light == null)
+            yield break;
+        light.range = size * 4f;
+        light.transform.position = centre + Vector3.up * size * 0.5f;
+        for (var burn = 0f; burn < 1.8f; burn += Time.deltaTime)
+        {
+            if (light == null)
+                yield break;
+            light.intensity = Random.Range(1.5f, 3.5f) * (1f - burn / 1.8f);
+            yield return null;
+        }
+        if (light != null)
+            Object.Destroy(light.gameObject);
+    }
+
+    private readonly struct FragmentCell
+    {
+        public readonly Dictionary<int, int> Map;
+        public readonly List<int> Order;
+        public readonly List<int>[] Triangles;
+
+        public FragmentCell(List<int>[] triangles)
+        {
+            Map = new Dictionary<int, int>();
+            Order = new List<int>();
+            Triangles = triangles;
+        }
+    }
+
+    private sealed class WreckManager : MonoBehaviour
+    {
+        private void Update()
+        {
+            var count = ActiveDebris.Count;
+            if (count == 0)
+                return;
+            var dt = Time.deltaTime;
+            for (var i = count - 1; i >= 0; i--)
+            {
+                var debris = ActiveDebris[i];
+                if (debris == null || !debris.Step(dt))
                 {
-                    Object.Instantiate(explosion, centre + Flat(Random.onUnitSphere).normalized * size * 0.5f, Quaternion.Euler(-90, 0, 0));
-                    next++;
+                    if (debris != null)
+                        debris.Registered = false;
+                    var last = ActiveDebris.Count - 1;
+                    ActiveDebris[i] = ActiveDebris[last];
+                    ActiveDebris.RemoveAt(last);
                 }
-                elapsed += Time.deltaTime;
-                yield return null;
             }
+        }
 
-            light.range = size * 4f;
-            light.transform.position = centre + Vector3.up * size * 0.5f;
-            for (var burn = 0f; burn < 1.8f; burn += Time.deltaTime)
+        private void OnDestroy()
+        {
+            if (manager == this)
             {
-                light.intensity = Random.Range(1.5f, 3.5f) * (1f - burn / 1.8f);
-                yield return null;
+                manager = null;
+                for (var i = 0; i < ActiveDebris.Count; i++)
+                {
+                    if (ActiveDebris[i] != null)
+                        ActiveDebris[i].Registered = false;
+                }
+                ActiveDebris.Clear();
+                SparkPool.Clear();
             }
-            Destroy(light.gameObject);
-            Destroy(gameObject);
         }
     }
 }
@@ -369,6 +537,10 @@ public sealed class TreadShredDebris : MonoBehaviour
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static MaterialPropertyBlock propertyBlock;
 
+    internal bool Registered;
+
+    private bool pooled;
+    private MeshFilter sparkFilter;
     private float ground;
     private Vector3 velocity;
     private Vector3 spin;
@@ -393,6 +565,21 @@ public sealed class TreadShredDebris : MonoBehaviour
     private float nextEmber;
     private float size;
 
+    internal void InitPooledSpark(MeshFilter filter, MeshRenderer renderer)
+    {
+        pooled = true;
+        sparkFilter = filter;
+        drawn = renderer;
+    }
+
+    internal void EnsureSparkAssets(Mesh mesh, Material material)
+    {
+        if (sparkFilter != null && sparkFilter.sharedMesh != mesh)
+            sparkFilter.sharedMesh = mesh;
+        if (drawn != null && drawn.sharedMaterial != material)
+            drawn.sharedMaterial = material;
+    }
+
     public void Launch(float groundY, Vector3 launch, Vector3 turn, float fall, float seconds, float wait = 0f)
     {
         ground = groundY;
@@ -400,9 +587,16 @@ public sealed class TreadShredDebris : MonoBehaviour
         spin = turn;
         gravity = fall;
         life = seconds;
+        age = 0f;
         delay = wait;
+        alongFlight = false;
+        rising = false;
+        smoldering = false;
+        usePropertyBlock = false;
         scale = transform.localScale;
-        drawn = GetComponent<Renderer>();
+        if (drawn == null)
+            drawn = GetComponent<Renderer>();
+        TreadShredWreck.RegisterDebris(this);
     }
 
     public void Rise() => rising = true;
@@ -410,8 +604,8 @@ public sealed class TreadShredDebris : MonoBehaviour
     public void Smolder(Color ownPaint, Color scorchedPaint, Color whiteHot, Color glow, float pieceSize)
     {
         cooling = drawn.materials;
-        foreach (var material in cooling)
-            material.EnableKeyword("_EMISSION");
+        for (var i = 0; i < cooling.Length; i++)
+            cooling[i].EnableKeyword("_EMISSION");
         paint = ownPaint;
         hotColor = whiteHot;
         scorched = scorchedPaint;
@@ -442,16 +636,15 @@ public sealed class TreadShredDebris : MonoBehaviour
         drawn.SetPropertyBlock(propertyBlock);
     }
 
-    private void Update()
+    internal bool Step(float dt)
     {
-        var dt = Time.deltaTime;
         age += dt;
         var fade = life - age;
         var sinking = !alongFlight && fade < 0.6f;
         if (smoldering)
             Glow();
         if (age < delay)
-            return;
+            return true;
         velocity = sinking ? Vector3.zero : rising ? velocity : velocity + Vector3.down * gravity * dt;
         transform.position += velocity * dt;
         if (alongFlight && velocity.sqrMagnitude > 0.01f)
@@ -459,7 +652,9 @@ public sealed class TreadShredDebris : MonoBehaviour
         else
             transform.Rotate(spin * dt, Space.World);
 
-        var below = ground - drawn.bounds.min.y;
+        var below = alongFlight
+            ? ground - (transform.position.y - scale.y * 0.5f)
+            : ground - drawn.bounds.min.y;
         if (!sinking && below > 0f)
         {
             transform.position += Vector3.up * below;
@@ -483,7 +678,14 @@ public sealed class TreadShredDebris : MonoBehaviour
         else if (sinking)
             transform.position += Vector3.down * dt * 0.8f;
         if (age >= life)
-            Destroy(gameObject);
+        {
+            if (pooled)
+                TreadShredWreck.ReleaseSpark(this);
+            else
+                Destroy(gameObject);
+            return false;
+        }
+        return true;
     }
 
     private void Glow()
@@ -494,8 +696,9 @@ public sealed class TreadShredDebris : MonoBehaviour
         var surface = Color.Lerp(paint, scorched, cooled);
         var heat = Color.Lerp(hotColor, ember * (smolder * flicker), cooled);
         surface.a = paint.a;
-        foreach (var material in cooling)
+        for (var i = 0; i < cooling.Length; i++)
         {
+            var material = cooling[i];
             material.color = surface;
             if (material.HasProperty(EmissionColor))
                 material.SetColor(EmissionColor, heat);
@@ -510,6 +713,7 @@ public sealed class TreadShredDebris : MonoBehaviour
 
     private void OnDestroy()
     {
+        Registered = false;
         if (cooling == null)
             return;
         for (var i = 0; i < cooling.Length; i++)

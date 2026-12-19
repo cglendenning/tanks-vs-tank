@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using UnityEngine.SceneManagement;
 using System.Collections;
 using System.Collections.Generic;
 using TreadShred.Progression;
@@ -13,12 +14,15 @@ public class BulletEnemy : MonoBehaviour
     private static readonly float[] TripleSpreadAngles = { -TierCombat.TripleSpreadDegrees, 0f, TierCombat.TripleSpreadDegrees };
     private static readonly WaitForSeconds LookWait = new WaitForSeconds(0.2f);
     private static readonly WaitForSeconds VolleyGapWait = new WaitForSeconds(TierCombat.VolleyGap);
+    private static readonly Dictionary<float, WaitForSeconds> FireDelayWaits = new Dictionary<float, WaitForSeconds>();
+    private static readonly Dictionary<GameObject, Rigidbody> PrefabBodies = new Dictionary<GameObject, Rigidbody>();
 
     private static GameObject cannonShell;
     private static GameObject arcShell;
     private static GameObject seekerShell;
     private static GameObject cachedPlayerObject;
     private static Collider cachedPlayerTrigger;
+    private static bool sceneHookRegistered;
 
     internal Transform tower;
     internal Transform pointbullet;
@@ -27,19 +31,69 @@ public class BulletEnemy : MonoBehaviour
     public GameObject Bullet;
 
     private GameObject player;
+    private GameObject cachedBulletPrefab;
+    private Rigidbody cachedBulletBody;
     private Collider[] cachedColliders;
     private BoxCollider selfBoxCollider;
     private float lastSeen = float.NegativeInfinity;
     private bool canbullet = true;
 
+    internal static void ClearCachedPlayer(GameObject destroyedPlayer)
+    {
+        if (destroyedPlayer == null || cachedPlayerObject == destroyedPlayer)
+        {
+            cachedPlayerObject = null;
+            cachedPlayerTrigger = null;
+        }
+    }
+
+    private static void EnsureSceneHook()
+    {
+        if (sceneHookRegistered)
+            return;
+        sceneHookRegistered = true;
+        SceneManager.sceneUnloaded += OnSceneUnloaded;
+    }
+
+    private static void OnSceneUnloaded(Scene _)
+    {
+        cachedPlayerObject = null;
+        cachedPlayerTrigger = null;
+    }
+
+    private static WaitForSeconds WaitForDelay(float delay)
+    {
+        if (!FireDelayWaits.TryGetValue(delay, out var wait))
+        {
+            wait = new WaitForSeconds(delay);
+            FireDelayWaits[delay] = wait;
+        }
+        return wait;
+    }
+
+    private static Rigidbody CachedPrefabBody(GameObject prefab)
+    {
+        if (prefab == null)
+            return null;
+        if (!PrefabBodies.TryGetValue(prefab, out var body))
+        {
+            body = prefab.GetComponent<Rigidbody>();
+            PrefabBodies[prefab] = body;
+        }
+        return body;
+    }
+
     private void Awake()
     {
+        EnsureSceneHook();
         cachedColliders = GetComponentsInChildren<Collider>();
         selfBoxCollider = GetComponent<BoxCollider>();
+        CacheBulletBody();
     }
 
     private void OnEnable()
     {
+        EnsureSceneHook();
         if (!ActiveEnemies.Contains(this))
             ActiveEnemies.Add(this);
     }
@@ -47,14 +101,38 @@ public class BulletEnemy : MonoBehaviour
     private void OnDisable()
     {
         ActiveEnemies.Remove(this);
+        if (ActiveEnemies.Count == 0 && cachedPlayerObject == null)
+            cachedPlayerTrigger = null;
     }
 
     void Start()
     {
         tower = transform.GetChild(0);
         pointbullet = tower.GetChild(0);
-        player = GameObject.FindGameObjectWithTag("player");
+        if (cachedPlayerObject == null)
+            cachedPlayerObject = GameObject.FindGameObjectWithTag("player");
+        player = cachedPlayerObject;
         StartCoroutine(TowerDelayRotate());
+    }
+
+    private void CacheBulletBody()
+    {
+        if (cachedBulletPrefab == Bullet)
+            return;
+        cachedBulletPrefab = Bullet;
+        cachedBulletBody = Bullet != null ? Bullet.GetComponent<Rigidbody>() : null;
+    }
+
+    private GameObject SpawnOwnShell(Vector3 position, Quaternion rotation, out Rigidbody body)
+    {
+        CacheBulletBody();
+        if (cachedBulletBody != null)
+        {
+            body = Instantiate(cachedBulletBody, position, rotation);
+            return body.gameObject;
+        }
+        body = null;
+        return Instantiate(Bullet, position, rotation);
     }
 
     IEnumerator TowerDelayRotate()
@@ -95,14 +173,17 @@ public class BulletEnemy : MonoBehaviour
         if (!CompareTag("emnemyred"))
         {
             canbullet = false;
-            var obj = Instantiate(Bullet, pointbullet.position, pointbullet.rotation);
+            var obj = SpawnOwnShell(pointbullet.position, pointbullet.rotation, out var body);
             TreadShredEnemyShells.Fired(obj);
             var dir = tower.position - pointbullet.position;
 
-            if (!CompareTag("emnemyorange") && !CompareTag("emnemyblack"))
-                obj.GetComponent<Rigidbody>().linearVelocity = -dir.normalized * 15f;
-            else if (CompareTag("emnemyblack"))
-                obj.GetComponent<Rigidbody>().linearVelocity = -dir.normalized * 5f;
+            if (body != null)
+            {
+                if (!CompareTag("emnemyorange") && !CompareTag("emnemyblack"))
+                    body.linearVelocity = -dir.normalized * 15f;
+                else if (CompareTag("emnemyblack"))
+                    body.linearVelocity = -dir.normalized * 5f;
+            }
 
             var fireRate = progress.TierModifiers.EnemyFireRate;
             StartCoroutine(BulletPlayerLan2(1f / fireRate));
@@ -125,34 +206,35 @@ public class BulletEnemy : MonoBehaviour
     internal void Fire(EnemyWeapon weapon, TierCombat combat)
     {
         var speed = 15f * combat.ShellSpeed;
-        var aim = Aim(combat, speed);
+        var hitBox = HitBox();
+        var aim = Aim(combat, speed, hitBox);
         switch (weapon)
         {
             case EnemyWeapon.TripleShot:
+                var triplePrefab = Shell(ref cannonShell, "BulletEmnemy");
                 for (var i = 0; i < TripleSpreadAngles.Length; i++)
-                    Launch(Shell(ref cannonShell, "BulletEmnemy"), Quaternion.AngleAxis(TripleSpreadAngles[i], Vector3.up) * aim * speed, straight: true);
+                    Launch(triplePrefab, Quaternion.AngleAxis(TripleSpreadAngles[i], Vector3.up) * aim * speed, true, hitBox.min.y, out _);
                 break;
             case EnemyWeapon.ArcShot:
                 Lob(Shell(ref arcShell, "BulletRed"), combat);
                 break;
             case EnemyWeapon.Seeker when OnNavMesh():
-                var seeker = Launch(Shell(ref seekerShell, "BulletFindPlayer"), aim * 5f * combat.ShellSpeed);
+                var seeker = Launch(Shell(ref seekerShell, "BulletFindPlayer"), aim * 5f * combat.ShellSpeed, false, hitBox.min.y, out _);
                 var agent = seeker != null ? seeker.GetComponent<UnityEngine.AI.NavMeshAgent>() : null;
                 if (agent != null)
                     agent.speed *= combat.ShellSpeed;
                 break;
             default:
-                Launch(Shell(ref cannonShell, "BulletEmnemy"), aim * speed, straight: true);
+                Launch(Shell(ref cannonShell, "BulletEmnemy"), aim * speed, true, hitBox.min.y, out _);
                 break;
         }
     }
 
     Vector3 Barrel => (pointbullet.position - tower.position).normalized;
 
-    Vector3 Aim(TierCombat combat, float speed)
+    Vector3 Aim(TierCombat combat, float speed, Bounds hitBox)
     {
         var from = pointbullet.position;
-        var hitBox = HitBox();
         var target = hitBox.center;
         if (combat.LeadsShots && PlayerMoverment.instance != null)
         {
@@ -166,14 +248,18 @@ public class BulletEnemy : MonoBehaviour
 
     Bounds HitBox()
     {
+        if (cachedPlayerObject == null)
+            cachedPlayerTrigger = null;
         if (cachedPlayerObject != player || cachedPlayerTrigger == null)
         {
             cachedPlayerObject = player;
             cachedPlayerTrigger = null;
             if (player != null)
             {
-                foreach (var collider in player.GetComponentsInChildren<Collider>())
+                var colliders = player.GetComponentsInChildren<Collider>();
+                for (var i = 0; i < colliders.Length; i++)
                 {
+                    var collider = colliders[i];
                     if (collider.isTrigger && collider.enabled)
                     {
                         cachedPlayerTrigger = collider;
@@ -198,23 +284,32 @@ public class BulletEnemy : MonoBehaviour
         var flat = new Vector3(target.x - from.x, 0f, target.z - from.z);
         var time = Mathf.Clamp(flat.magnitude / (12f * combat.ShellSpeed), 0.8f, 1.6f);
         var velocity = flat / time + Vector3.up * ((target.y - from.y) / time + 0.5f * -Physics.gravity.y * time);
-        var shell = Launch(prefab, velocity);
+        var shell = Launch(prefab, velocity, false, 0f, out var body);
         if (shell == null)
             return;
-        var body = shell.GetComponent<Rigidbody>();
         if (body != null)
             body.useGravity = true;
         Destroy(shell, 4f);
     }
 
-    GameObject Launch(GameObject prefab, Vector3 velocity, bool straight = false)
+    GameObject Launch(GameObject prefab, Vector3 velocity, bool straight, float hitBoxMinY, out Rigidbody body)
     {
+        body = null;
         if (prefab == null)
             return null;
         var rotation = Quaternion.FromToRotation(Barrel, velocity.normalized) * pointbullet.rotation;
-        var shell = Instantiate(prefab, pointbullet.position, rotation);
+        var prefabBody = CachedPrefabBody(prefab);
+        GameObject shell;
+        if (prefabBody != null)
+        {
+            body = Instantiate(prefabBody, pointbullet.position, rotation);
+            shell = body.gameObject;
+        }
+        else
+        {
+            shell = Instantiate(prefab, pointbullet.position, rotation);
+        }
         TreadShredEnemyShells.Fired(shell);
-        var body = shell.GetComponent<Rigidbody>();
         if (body != null)
         {
             if (straight)
@@ -239,7 +334,7 @@ public class BulletEnemy : MonoBehaviour
                     }
                 }
             }
-            var drop = pointbullet.position.y - HitBox().min.y - ShellClearance;
+            var drop = pointbullet.position.y - hitBoxMinY - ShellClearance;
             Destroy(shell, velocity.y < -0.01f ? Mathf.Min(drop / -velocity.y, StraightLifetime) : StraightLifetime);
         }
         return shell;
@@ -260,7 +355,7 @@ public class BulletEnemy : MonoBehaviour
 
     IEnumerator DelayBulletPlayer(float delay)
     {
-        yield return new WaitForSeconds(delay);
+        yield return WaitForDelay(delay);
         canbullet = true;
         if (Time.time - lastSeen <= SeenFor)
             BulletPlayer();
@@ -268,14 +363,17 @@ public class BulletEnemy : MonoBehaviour
 
     IEnumerator BulletPlayerLan2(float delay)
     {
-        yield return new WaitForSeconds(delay);
-        var obj = Instantiate(Bullet, pointbullet.position, pointbullet.rotation);
+        yield return WaitForDelay(delay);
+        var obj = SpawnOwnShell(pointbullet.position, pointbullet.rotation, out var body);
         TreadShredEnemyShells.Fired(obj);
 
         var dir = tower.position - pointbullet.position;
-        if (CompareTag("emnemyblack"))
-            obj.GetComponent<Rigidbody>().linearVelocity = -dir.normalized * 5f;
-        else if (!CompareTag("emnemyorange"))
-            obj.GetComponent<Rigidbody>().linearVelocity = -dir.normalized * 15f;
+        if (body != null)
+        {
+            if (CompareTag("emnemyblack"))
+                body.linearVelocity = -dir.normalized * 5f;
+            else if (!CompareTag("emnemyorange"))
+                body.linearVelocity = -dir.normalized * 15f;
+        }
     }
 }

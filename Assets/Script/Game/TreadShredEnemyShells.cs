@@ -1,36 +1,34 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
-/// <summary>
-/// D-020-AC-07: every shell an enemy fires, so a paid revive can clear the ones still in flight and the revived tank is
-/// never hit by fire aimed at the destroyed one. The player's own shots are never listed.
-/// </summary>
 public static class TreadShredEnemyShells
 {
     private static readonly List<GameObject> fired = new List<GameObject>();
+    private static bool sceneHookRegistered;
 
-    /// <summary>The shells still in flight.</summary>
     public static int InFlight
     {
         get
         {
-            fired.RemoveAll(shell => shell == null);
+            Compact();
             return fired.Count;
         }
     }
 
     public static void Fired(GameObject shell)
     {
-        fired.RemoveAll(existing => existing == null);
+        EnsureSceneHook();
+        Compact();
         fired.Add(shell);
     }
 
-    /// <summary>Destroys every enemy shell still in flight; returns how many.</summary>
     public static int Clear()
     {
         var cleared = 0;
-        foreach (var shell in fired)
+        for (var i = 0; i < fired.Count; i++)
         {
+            var shell = fired[i];
             if (shell == null)
                 continue;
             Object.Destroy(shell);
@@ -38,5 +36,31 @@ public static class TreadShredEnemyShells
         }
         fired.Clear();
         return cleared;
+    }
+
+    private static void Compact()
+    {
+        var write = 0;
+        for (var read = 0; read < fired.Count; read++)
+        {
+            var shell = fired[read];
+            if (shell != null)
+                fired[write++] = shell;
+        }
+        if (write < fired.Count)
+            fired.RemoveRange(write, fired.Count - write);
+    }
+
+    private static void EnsureSceneHook()
+    {
+        if (sceneHookRegistered)
+            return;
+        sceneHookRegistered = true;
+        SceneManager.sceneUnloaded += OnSceneUnloaded;
+    }
+
+    private static void OnSceneUnloaded(Scene _)
+    {
+        fired.Clear();
     }
 }

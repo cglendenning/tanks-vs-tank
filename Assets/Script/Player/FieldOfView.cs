@@ -16,11 +16,17 @@ public class FieldOfView : MonoBehaviour
     public List<Transform> visibelTarget = new List<Transform>();
 
     private readonly Collider[] overlapBuffer = new Collider[32];
+    private readonly Dictionary<Collider, BulletEnemy> enemyCache = new Dictionary<Collider, BulletEnemy>();
 
     void Start()
     {
         viewRadius *= TreadShred.Progression.TierCombat.For(TreadShredProgress.Ensure().SelectedTier).SightRange;
         StartCoroutine(FindTargetWithDelay());
+    }
+
+    private void OnDestroy()
+    {
+        enemyCache.Clear();
     }
 
     IEnumerator FindTargetWithDelay()
@@ -38,17 +44,26 @@ public class FieldOfView : MonoBehaviour
 
         var count = Physics.OverlapSphereNonAlloc(transform.position, viewRadius, overlapBuffer, targetMask);
         var halfAngle = viewAngel * 0.5f;
+        var origin = transform.position;
+        var forward = transform.forward;
         for (int i = 0; i < count; i++)
         {
-            var target = overlapBuffer[i].transform;
-            var offset = target.position - transform.position;
+            var collider = overlapBuffer[i];
+            if (collider == null)
+                continue;
+            var target = collider.transform;
+            var offset = target.position - origin;
             var distance = offset.magnitude;
-            var dirToTarget = distance > 0.0001f ? offset / distance : transform.forward;
-            if (Vector3.Angle(transform.forward, dirToTarget) < halfAngle)
+            var dirToTarget = distance > 0.0001f ? offset / distance : forward;
+            if (Vector3.Angle(forward, dirToTarget) < halfAngle)
             {
-                if (!Physics.Raycast(transform.position, dirToTarget, distance, obstacleMask))
+                if (!Physics.Raycast(origin, dirToTarget, distance, obstacleMask))
                 {
-                    var gun = target.GetComponent<BulletEnemy>();
+                    if (!enemyCache.TryGetValue(collider, out var gun))
+                    {
+                        gun = target.GetComponent<BulletEnemy>();
+                        enemyCache[collider] = gun;
+                    }
                     if (gun != null)
                         gun.BulletPlayer();
                     visibelTarget.Add(target);
