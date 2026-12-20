@@ -12,10 +12,10 @@ against the build before every submission. Lines marked (iOS) appear only on the
 - **App Store promotional text (170):** Become unstoppable. Install and you're in battle within seconds, with your first win under a minute away. No ads, no sign-up. Every win upgrades your tank for good.
 - **App Store keywords (100):** offline,games,wifi,tanks,shooter,army,war,military,combat,arcade,action,armor,blast,battles,tactical
 
-## What's new (2.0.2)
+## What's new (2.0.3)
 
-- **App Store What's New:** Tread Shred 2.0.2 runs at a smooth 60 FPS with faster mission loads, lower memory usage, and tighter combat responsiveness across every battlefield. Tanks, shells, explosions, and smoldering wreckage now render and pool cleanly, and the War Chest stays out of your way while running and returns as soon as its gear runs out.
-- **Google Play release notes:** Now running at a smooth 60 FPS with faster mission loads, lower memory usage, and tighter combat responsiveness across all 40 missions.
+- **App Store What's New:** Tread Shred 2.0.3 brings a dramatic new angled 3D battlefield camera that pans smoothly as you maneuver, surrounded by a war-torn exterior landscape beyond every arena's walls. Destroyed tanks now erupt in multi-stage fireballs with ammo cook-off jets, lingering flames, and rising diesel smoke, backed by heavy muzzle blasts, impact sparks, and smooth 60 FPS performance.
+- **Google Play release notes:** New angled 3D rotating camera, exterior warzone landscapes around every arena, and realistic multi-stage tank explosions with fire, cook-offs, and rising diesel smoke at 60 FPS.
 
 ## Description
 
