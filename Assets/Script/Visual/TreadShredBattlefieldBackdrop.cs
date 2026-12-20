@@ -8,7 +8,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 {
     private const string RootName = "TreadShredBattlefieldBackdrop";
     private const string SkyShaderName = "TreadShred/HorizonSky";
+    private const string SkyShaderResource = "Shaders/TreadShredHorizonSky";
     private const string DecalShaderName = "TreadShred/Decal";
+    private const string DecalShaderResource = "Shaders/TreadShredDecal";
+    private const string SparkShaderResource = "Shaders/TreadShredSparkUnlit";
     private const float BaseSkyDomeRadius = 340f;
     private const float MinimumFarClip = 380f;
     private const int TerrainSectors = 72;
@@ -282,6 +285,14 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         }
     }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        hooked = false;
+        activeInstance = null;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
@@ -511,7 +522,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private void BuildSkyDome()
     {
-        var shader = Shader.Find(SkyShaderName);
+        var shader = Shader.Find(SkyShaderName) ?? Resources.Load<Shader>(SkyShaderResource);
         if (shader == null)
             return;
 
@@ -909,7 +920,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private void BuildAtmosphereFX()
     {
-        var decalShader = Shader.Find(DecalShaderName);
+        var decalShader = Shader.Find(DecalShaderName) ?? Resources.Load<Shader>(DecalShaderResource);
         if (decalShader == null)
             return;
 
@@ -1112,7 +1123,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private Material CreateStandardMaterial(Color color, float metallic, float glossiness)
     {
-        var shader = Shader.Find("Standard") ?? Shader.Find("TreadShred/SparkUnlit");
+        var shader = Shader.Find("Standard") ?? Shader.Find("TreadShred/SparkUnlit") ?? Resources.Load<Shader>(SparkShaderResource);
         var mat = new Material(shader)
         {
             color = color,
