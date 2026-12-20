@@ -6,7 +6,9 @@ using UnityEngine.UI;
 
 public class PlayerMoverment : MonoBehaviour
 {
-    private static readonly Quaternion MuzzleRotation = Quaternion.Euler(-90f, 0f, 0f);
+    private const float RecoilDuration = 0.16f;
+    private const float TurretRecoilDistance = 0.22f;
+    private const float BodyRecoilDistance = 0.08f;
 
     public static PlayerMoverment instance;
 
@@ -16,6 +18,11 @@ public class PlayerMoverment : MonoBehaviour
     Rigidbody _playerRigidbody;
     private Transform turret;
     private Transform body;
+    private Vector3 turretRestLocalPosition;
+    private Vector3 bodyRestLocalPosition;
+    private bool restPositionsCached;
+    private Vector3 recoilDirectionLocal;
+    private float recoilRemaining;
     private BoxCollider playerBoxCollider;
     private Collider playerCollider;
     private ThrowSimulation throwSimulation;
@@ -74,6 +81,7 @@ public class PlayerMoverment : MonoBehaviour
         _playerRigidbody = GetComponent<Rigidbody>();
         turret = transform.childCount > 0 ? transform.GetChild(0) : null;
         body = transform.childCount > 1 ? transform.GetChild(1) : null;
+        CacheRestPositions();
         playerBoxCollider = GetComponent<BoxCollider>();
         playerCollider = GetComponent<Collider>();
         throwSimulation = GetComponent<ThrowSimulation>();
@@ -122,6 +130,56 @@ public class PlayerMoverment : MonoBehaviour
         BulletEnemy.ClearCachedPlayer(gameObject);
     }
 
+    private void CacheRestPositions()
+    {
+        if (restPositionsCached)
+            return;
+        if (turret == null && transform.childCount > 0)
+            turret = transform.GetChild(0);
+        if (body == null && transform.childCount > 1)
+            body = transform.GetChild(1);
+        if (turret != null)
+            turretRestLocalPosition = turret.localPosition;
+        if (body != null)
+            bodyRestLocalPosition = body.localPosition;
+        restPositionsCached = true;
+    }
+
+    private void TriggerRecoil(Vector3 fireForward)
+    {
+        CacheRestPositions();
+        var backWorld = new Vector3(-fireForward.x, 0f, -fireForward.z);
+        if (backWorld.sqrMagnitude < 0.0001f)
+            return;
+        recoilDirectionLocal = transform.InverseTransformVector(backWorld.normalized);
+        recoilDirectionLocal.y = 0f;
+        recoilRemaining = RecoilDuration;
+        ApplyRecoilOffset(1f);
+    }
+
+    private void UpdateRecoil()
+    {
+        if (recoilRemaining <= 0f)
+            return;
+        recoilRemaining -= Time.deltaTime;
+        if (recoilRemaining <= 0f)
+        {
+            recoilRemaining = 0f;
+            ApplyRecoilOffset(0f);
+            return;
+        }
+        var ratio = recoilRemaining / RecoilDuration;
+        ApplyRecoilOffset(ratio * ratio);
+    }
+
+    private void ApplyRecoilOffset(float factor)
+    {
+        if (turret != null)
+            turret.localPosition = turretRestLocalPosition + recoilDirectionLocal * (TurretRecoilDistance * factor);
+        if (body != null)
+            body.localPosition = bodyRestLocalPosition + recoilDirectionLocal * (BodyRecoilDistance * factor);
+    }
+
     private void CacheProjectileBodies()
     {
         if (cachedBulletPrefab != Bullet)
@@ -163,6 +221,7 @@ public class PlayerMoverment : MonoBehaviour
 
     void Update()
     {
+        UpdateRecoil();
         var now = transform.position;
         if (moved && Time.deltaTime > 0f)
             Velocity = (now - lastPosition) / Time.deltaTime;
@@ -324,12 +383,16 @@ public class PlayerMoverment : MonoBehaviour
 
     public void FireAt(Vector3 target)
     {
+        CacheRestPositions();
+        ApplyRecoilOffset(0f);
         var aimTurret = turret != null ? turret : transform.GetChild(0);
         aimTurret.LookAt(new Vector3(target.x, aimTurret.position.y, target.z));
-        ProjectileImpact.SpawnEffect(Ex, pointbullet.position, MuzzleRotation, transform);
+        if (pointbullet != null)
+            TreadShredExplosions.PlayMuzzleBlast(pointbullet.position, aimTurret.forward);
         MusicManager.instance.GunTank();
         SpawnRound(target, Vector3.zero);
         FireOverdrive(target);
+        TriggerRecoil(aimTurret.forward);
     }
 
     private void FireOverdrive(Vector3 target)
@@ -465,7 +528,7 @@ public class PlayerMoverment : MonoBehaviour
         {
             MusicManager.instance.ExplosionTank();
             ManagerScore.instance.Rung();
-            ProjectileImpact.SpawnEffect(ExTank, pointbullet.position, MuzzleRotation);
+            TreadShredExplosions.PlayTankExplosion(transform.position, 2.4f);
             ManagerScore.instance.CaculaterScore(false);
             ManagerScore.instance.Failure();
 

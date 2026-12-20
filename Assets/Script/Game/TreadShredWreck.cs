@@ -17,8 +17,8 @@ public static class TreadShredWreck
     private static readonly Color SparkHot = new Color(1f, 0.62f, 0.2f);
     private static readonly Color SparkCold = new Color(0.45f, 0.1f, 0.02f);
     private static readonly Color Fire = new Color(1f, 0.55f, 0.12f);
-    private static readonly float[] CookOffs = { 0.15f, 0.32f };
-    private static readonly Quaternion BlastRotation = Quaternion.Euler(-90f, 0f, 0f);
+    private static readonly Color WhiteHotFlash = new Color(1f, 0.94f, 0.78f);
+    private static readonly float[] CookOffs = { 0.16f, 0.34f };
 
     private static readonly Dictionary<Mesh, (Mesh Mesh, Vector3 Centre)[]> Cut = new Dictionary<Mesh, (Mesh, Vector3)[]>();
     private static readonly List<TreadShredDebris> ActiveDebris = new List<TreadShredDebris>();
@@ -434,39 +434,42 @@ public static class TreadShredWreck
 
     private static IEnumerator Blast(Vector3 centre, float size, GameObject explosion)
     {
-        if (explosion != null)
-            ProjectileImpact.SpawnEffect(explosion, centre, BlastRotation, null, 1.8f);
+        TreadShredExplosions.PlayTankExplosion(centre, size);
         var light = new GameObject("Tread Shred Fire Flash").AddComponent<Light>();
         light.type = LightType.Point;
-        light.color = Fire;
-        light.range = size * 5f;
+        light.color = WhiteHotFlash;
+        light.range = size * 5.5f;
         light.transform.position = centre + Vector3.up * size;
 
         var next = 0;
+        var cookSpike = 0f;
         var elapsed = 0f;
         while (elapsed < 0.7f)
         {
             if (light == null)
                 yield break;
-            light.intensity = 12f * (1f - elapsed / 0.7f);
-            if (next < CookOffs.Length && elapsed >= CookOffs[next] && explosion != null)
+            if (next < CookOffs.Length && elapsed >= CookOffs[next])
             {
-                ProjectileImpact.SpawnEffect(explosion, centre + Flat(Random.onUnitSphere).normalized * size * 0.5f, BlastRotation);
+                cookSpike = 6.5f;
                 next++;
             }
+            light.color = Color.Lerp(WhiteHotFlash, Fire, Mathf.Clamp01(elapsed / 0.18f));
+            light.intensity = 16f * (1f - elapsed / 0.7f) + cookSpike;
+            cookSpike = Mathf.MoveTowards(cookSpike, 0f, Time.deltaTime * 42f);
             elapsed += Time.deltaTime;
             yield return null;
         }
 
         if (light == null)
             yield break;
-        light.range = size * 4f;
+        light.color = Fire;
+        light.range = size * 4.2f;
         light.transform.position = centre + Vector3.up * size * 0.5f;
-        for (var burn = 0f; burn < 1.8f; burn += Time.deltaTime)
+        for (var burn = 0f; burn < 2.2f; burn += Time.deltaTime)
         {
             if (light == null)
                 yield break;
-            light.intensity = Random.Range(1.5f, 3.5f) * (1f - burn / 1.8f);
+            light.intensity = Random.Range(1.8f, 4.2f) * (1f - burn / 2.2f);
             yield return null;
         }
         if (light != null)

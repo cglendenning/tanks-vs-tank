@@ -2,6 +2,9 @@
 
 public class MusicManager : MonoBehaviour
 {
+    private const float MinSfxPitch = 0.92f;
+    private const float MaxSfxPitch = 1.08f;
+
     public static MusicManager instance;
 
     public bool issound;
@@ -37,13 +40,25 @@ public class MusicManager : MonoBehaviour
     public void GunTank()
     {
         if (!issound)
-            Source(0)?.Play();
+            PlayVaried(0);
     }
 
     public void ExplosionTank()
     {
         if (!issound)
-            Source(1)?.Play();
+            PlayVaried(1);
+    }
+
+    private void PlayVaried(int index)
+    {
+        var source = Source(index);
+        if (source == null)
+            return;
+        source.pitch = Random.Range(MinSfxPitch, MaxSfxPitch);
+        if (source.clip != null)
+            source.PlayOneShot(source.clip);
+        else
+            source.Play();
     }
 
     public void InGameTank()

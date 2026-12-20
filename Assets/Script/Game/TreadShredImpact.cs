@@ -8,26 +8,53 @@ using UnityEngine.UI;
 public sealed class TreadShredImpact : MonoBehaviour
 {
     private const float ShakeAmplitude = 0.35f;
+    private const float HitKickAmplitude = 0.28f;
+    private const float KillKickAmplitude = 0.44f;
+    private const float HitVignetteDuration = 0.26f;
+    private const float KillVignetteDuration = 0.22f;
     private const int DebrisPieces = 10;
     private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly Color HitVignetteColor = new Color(1f, 0.22f, 0.04f, 0.62f);
+    private static readonly Color KillVignetteColor = new Color(1f, 0.52f, 0.08f, 0.36f);
 
     private static TreadShredImpact instance;
     private static Mesh debrisMesh;
     private static Material debrisMaterial;
     private static MaterialPropertyBlock debrisPropertyBlock;
+    private static Texture2D vignetteTexture;
+    private static bool quitHookRegistered;
 
     private float shakeUntil;
     private float shakeDuration;
+    private float kickAmplitude;
+    private Vector3 kickDirection;
     private Vector3 appliedOffset;
     private Camera cachedCamera;
     private Transform shakenCamera;
     private RectTransform calloutOverlay;
+    private RawImage vignetteImage;
+    private Color vignetteColor;
+    private float vignetteDuration;
+    private float vignetteRemaining;
+    private bool vignetteActive;
     private Text callout;
     private Text clearCallout;
     private Coroutine calloutRoutine;
     private Coroutine clearRoutine;
     private bool frozen;
     private readonly WaitForSecondsRealtime freezeWait = new WaitForSecondsRealtime(ImpactRules.KillFreezeFrame);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        instance = null;
+        debrisMesh = null;
+        debrisMaterial = null;
+        debrisPropertyBlock = null;
+        vignetteTexture = null;
+        quitHookRegistered = false;
+        missionOver = false;
+    }
 
     private static TreadShredImpact Ensure()
     {
@@ -38,7 +65,10 @@ public sealed class TreadShredImpact : MonoBehaviour
 
     public static void HitTaken()
     {
-        Ensure().Shake(ImpactRules.ShakeOnHitTaken);
+        var impact = Ensure();
+        var angle = Random.Range(0f, Mathf.PI * 2f);
+        impact.Shake(ImpactRules.ShakeOnHitTaken, HitKickAmplitude, new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)));
+        impact.FlashVignette(HitVignetteColor, HitVignetteDuration);
         if (ManagerScore.instance != null)
             ManagerScore.instance.Rung(HapticPulse.Hit);
     }
@@ -46,21 +76,136 @@ public sealed class TreadShredImpact : MonoBehaviour
     public static void Kill(Vector3 position, GameObject tank = null, GameObject explosion = null)
     {
         var impact = Ensure();
-        impact.Shake(ImpactRules.ShakeOnKill);
+        impact.Shake(ImpactRules.ShakeOnKill, KillKickAmplitude, impact.BlastKickDirection(position));
+        impact.FlashVignette(KillVignetteColor, KillVignetteDuration);
         if (tank != null)
+        {
             TreadShredWreck.Spawn(tank, explosion);
+        }
         else
+        {
+            TreadShredExplosions.PlayTankExplosion(position, 2.2f);
             impact.SpawnDebris(position);
+        }
         if (!missionOver)
             impact.ShowCallout(ScoreRules.KillCallout(ScoreRules.KillValue(TreadShredProgress.Ensure().SelectedTier)));
         if (!impact.frozen)
             impact.StartCoroutine(impact.FreezeFrame());
     }
 
-    private void Shake(float duration)
+    private Vector3 BlastKickDirection(Vector3 blastPosition)
+    {
+        var reference = Vector3.zero;
+        var hasReference = false;
+        if (PlayerMoverment.instance != null)
+        {
+            reference = PlayerMoverment.instance.transform.position;
+            hasReference = true;
+        }
+        else
+        {
+            var cam = ActiveCameraTransform();
+            if (cam != null)
+            {
+                reference = cam.position;
+                hasReference = true;
+            }
+        }
+        if (hasReference)
+        {
+            var away = new Vector3(reference.x - blastPosition.x, 0f, reference.z - blastPosition.z);
+            if (away.sqrMagnitude > 0.001f)
+                return away.normalized;
+        }
+        var angle = Random.Range(0f, Mathf.PI * 2f);
+        return new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+    }
+
+    private void Shake(float duration, float kick, Vector3 direction)
     {
         shakeDuration = duration;
         shakeUntil = Time.unscaledTime + duration;
+        kickAmplitude = kick;
+        kickDirection = direction;
+    }
+
+    private void FlashVignette(Color color, float duration)
+    {
+        var image = EnsureVignette();
+        if (image == null)
+            return;
+        vignetteColor = color;
+        vignetteDuration = duration;
+        vignetteRemaining = duration;
+        vignetteActive = true;
+        image.color = color;
+        image.enabled = true;
+    }
+
+    private RawImage EnsureVignette()
+    {
+        if (vignetteImage != null)
+            return vignetteImage;
+        if (calloutOverlay == null)
+            calloutOverlay = TreadShredUi.CreateOverlay("Impact Callout", 90, receivesTaps: false, parent: transform);
+        var go = new GameObject("Impact Vignette", typeof(RectTransform), typeof(RawImage));
+        var rect = (RectTransform)go.transform;
+        rect.SetParent(calloutOverlay, false);
+        rect.SetAsFirstSibling();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        vignetteImage = go.GetComponent<RawImage>();
+        vignetteImage.texture = VignetteTexture();
+        vignetteImage.raycastTarget = false;
+        vignetteImage.color = Color.clear;
+        vignetteImage.enabled = false;
+        return vignetteImage;
+    }
+
+    private static Texture2D VignetteTexture()
+    {
+        if (vignetteTexture != null)
+            return vignetteTexture;
+        if (!quitHookRegistered)
+        {
+            quitHookRegistered = true;
+            Application.quitting += DisposeVignetteTexture;
+        }
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = "TreadShredImpactVignette",
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+        var pixels = new Color32[size * size];
+        var half = size * 0.5f;
+        for (var y = 0; y < size; y++)
+        {
+            var ny = (y + 0.5f - half) / half;
+            for (var x = 0; x < size; x++)
+            {
+                var nx = (x + 0.5f - half) / half;
+                var r = Mathf.Sqrt(nx * nx + ny * ny);
+                var edge = Mathf.Clamp01((r - 0.56f) / 0.72f);
+                var alpha = Mathf.Pow(edge, 1.85f);
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply(false, true);
+        vignetteTexture = tex;
+        return vignetteTexture;
+    }
+
+    private static void DisposeVignetteTexture()
+    {
+        if (vignetteTexture == null)
+            return;
+        Destroy(vignetteTexture);
+        vignetteTexture = null;
     }
 
     private Transform ActiveCameraTransform()
@@ -73,6 +218,31 @@ public sealed class TreadShredImpact : MonoBehaviour
     private void LateUpdate()
     {
         var shaking = Time.unscaledTime < shakeUntil;
+        if (!shaking && appliedOffset == Vector3.zero && !vignetteActive)
+            return;
+
+        if (vignetteActive)
+        {
+            vignetteRemaining -= Time.unscaledDeltaTime;
+            if (vignetteRemaining <= 0f || vignetteImage == null)
+            {
+                vignetteActive = false;
+                vignetteRemaining = 0f;
+                if (vignetteImage != null)
+                {
+                    vignetteImage.color = Color.clear;
+                    vignetteImage.enabled = false;
+                }
+            }
+            else
+            {
+                var ratio = vignetteRemaining / vignetteDuration;
+                var color = vignetteColor;
+                color.a = vignetteColor.a * ratio * ratio;
+                vignetteImage.color = color;
+            }
+        }
+
         if (!shaking && appliedOffset == Vector3.zero)
             return;
 
@@ -84,8 +254,10 @@ public sealed class TreadShredImpact : MonoBehaviour
         if (camera == null || !shaking)
             return;
 
-        var strength = ShakeAmplitude * (shakeUntil - Time.unscaledTime) / shakeDuration;
-        appliedOffset = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)) * strength;
+        var remain = Mathf.Clamp01((shakeUntil - Time.unscaledTime) / shakeDuration);
+        var tremor = ShakeAmplitude * remain;
+        var kick = kickAmplitude * remain * remain;
+        appliedOffset = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)) * tremor + kickDirection * kick;
         camera.position += appliedOffset;
     }
 
@@ -193,6 +365,13 @@ public sealed class TreadShredImpact : MonoBehaviour
         var impact = Ensure();
         HideLine(impact.callout);
         HideLine(impact.clearCallout);
+        impact.vignetteActive = false;
+        impact.vignetteRemaining = 0f;
+        if (impact.vignetteImage != null)
+        {
+            impact.vignetteImage.color = Color.clear;
+            impact.vignetteImage.enabled = false;
+        }
         if (impact.calloutRoutine != null)
             impact.StopCoroutine(impact.calloutRoutine);
         if (impact.clearRoutine != null)

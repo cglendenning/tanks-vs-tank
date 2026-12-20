@@ -7,7 +7,6 @@ public static class ProjectileImpact
     private const int MaxPooledEffectsPerPrefab = 24;
     private const int MaxPooledArcShellsPerPrefab = 16;
 
-    private static readonly Quaternion ExplosionRotation = Quaternion.Euler(-90f, 0f, 0f);
     private static readonly Dictionary<GameObject, Stack<PooledExplosionEffect>> EffectPools =
         new Dictionary<GameObject, Stack<PooledExplosionEffect>>();
     private static readonly Dictionary<GameObject, Stack<PooledArcShell>> ArcShellPools =
@@ -100,9 +99,20 @@ public static class ProjectileImpact
 
     public static void Burst(GameObject shell, GameObject bulletExplosion)
     {
-        if (bulletExplosion != null)
-            SpawnEffect(bulletExplosion, shell.transform.position, ExplosionRotation);
+        if (shell != null)
+        {
+            var normal = ImpactNormal(shell);
+            TreadShredExplosions.PlayImpactSparks(shell.transform.position, normal);
+        }
         ReleaseOrDestroyShell(shell);
+    }
+
+    private static Vector3 ImpactNormal(GameObject shell)
+    {
+        if (shell.TryGetComponent<Rigidbody>(out var body) && body.linearVelocity.sqrMagnitude > 0.01f)
+            return -body.linearVelocity.normalized;
+        var back = -shell.transform.forward;
+        return back.sqrMagnitude > 0.001f ? back.normalized : Vector3.up;
     }
 
     public static bool TryDamageEnemy(GameObject shell, Collider other, GameObject bulletExplosion, bool includeRed = true)
@@ -119,7 +129,14 @@ public static class ProjectileImpact
         }
         if (enemy != null)
             enemy.DeadPlayer(1);
-        Burst(shell, bulletExplosion);
+        if (shell != null)
+        {
+            var outward = shell.transform.position - other.bounds.center;
+            outward.y = 0f;
+            var normal = outward.sqrMagnitude > 0.001f ? outward.normalized : ImpactNormal(shell);
+            TreadShredExplosions.PlayImpactSparks(shell.transform.position, normal);
+        }
+        ReleaseOrDestroyShell(shell);
         return true;
     }
 
@@ -130,8 +147,6 @@ public static class ProjectileImpact
         ManagerScore.instance.Rung();
         MusicManager.instance.ExplosionTank();
         Object.Destroy(target);
-        if (tankExplosion != null)
-            SpawnEffect(tankExplosion, target.transform.position, ExplosionRotation);
         Burst(shell, bulletExplosion);
     }
 
