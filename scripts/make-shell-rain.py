@@ -30,7 +30,6 @@ from pathlib import Path
 import numpy as np
 
 RATE = 44100
-# The rain runs as long as the march: MARCH_SECONDS plus the last chord's ring-out.
 MARCH_START, MARCH_SECONDS = 143.5, 10.0
 SECONDS = MARCH_SECONDS + 0.3
 rng = np.random.default_rng(20261106)
@@ -106,7 +105,6 @@ def main(out_dir, sources):
     for n, h in enumerate(bright[:16]):
         save(out / f"casing-{n + 1:02d}.wav", h / np.abs(h).max() * 0.89)
 
-    # The rain: a dense first burst, then about nine casings a second, thinning over the last chord, then the ring-out.
     length = int(SECONDS * RATE)
     mix = np.zeros((length, 2), dtype=np.float32)
     steady = np.cumsum(rng.exponential(1 / 9.0, 160)) + 0.8

@@ -1,7 +1,6 @@
 using UnityEditor;
 using UnityEngine;
 
-// Keep headless/batchmode Unity runs (automated tests, builds) silent without muting macOS system audio.
 [InitializeOnLoad]
 internal static class BatchModeAudioMute
 {

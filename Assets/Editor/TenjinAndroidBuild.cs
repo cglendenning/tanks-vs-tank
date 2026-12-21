@@ -5,10 +5,6 @@ using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEngine;
 
-/// <summary>
-/// D-023: writes Tenjin's SDK key into the generated Android manifest from TREAD_SHRED_TENJIN_SDK_KEY. A release
-/// build without the key fails; a development build without it still works but reports no attribution, and says so.
-/// </summary>
 public sealed class TenjinAndroidBuild : IPostGenerateGradleAndroidProject
 {
     public int callbackOrder => 0;

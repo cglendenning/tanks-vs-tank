@@ -18,8 +18,6 @@ def copy_for(platform):
     kept = []
     for paragraph in text.split("## Description\n", 1)[1].strip().split("\n\n"):
         lines = paragraph.split("\n")
-        # A marker follows its sentence's full stop, so a sentence ends at a full stop not followed by a marker,
-            # or after a marker; each marker stays with the sentence it marks.
         body = []
         for line in lines[1:] if len(lines) > 1 else []:
             sentences = re.split(r"(?<=\.) (?!\((?:iOS|Android)\))|(?<=\(iOS\)) |(?<=\(Android\)) ", line)

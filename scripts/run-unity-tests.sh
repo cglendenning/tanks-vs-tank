@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Runs the Unity tests in batch mode and prints a summary with every failure.
-#
-#   scripts/run-unity-tests.sh [all|editmode|playmode] [--filter NAME] [--screenshots DIR]
-#
-# "all" (the default) runs both suites at the same time: PlayMode runs in a copy-on-write
-# clone of the project (<project>.playmode, synced from Assets, Packages and ProjectSettings
-# before each run), because one Unity editor cannot open the same project twice.
-# --screenshots DIR also saves every screen the PlayMode sweep audits as a PNG (needs graphics,
-# so PlayMode then runs without -nographics).
-# The editor's PlayerPrefs for the game are exported first and restored afterwards, so test
-# seeding never changes play data. Results and logs land in $RESULTS_DIR (default
-# <project>/Logs/tests); when both suites run, all-results.xml combines them for
-# `spec_tools.py record --results`. Exits non-zero when any test fails or does not run.
 set -euo pipefail
 
 UNITY="${UNITY:-/Users/craig/Unity/Hub/Editor/6000.3.27f2/Unity.app/Contents/MacOS/Unity}"
@@ -40,7 +27,6 @@ prefs_backup="$results/playerprefs-backup.plist"
 had_prefs=0
 if defaults export "$PREFS_DOMAIN" "$prefs_backup" 2>/dev/null; then had_prefs=1; fi
 restore_prefs() {
-  # Import merges, so clear the domain first: keys a test run added must not outlive it.
   defaults delete "$PREFS_DOMAIN" 2>/dev/null || true
   if [ "$had_prefs" = 1 ]; then
     defaults import "$PREFS_DOMAIN" "$prefs_backup"

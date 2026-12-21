@@ -44,7 +44,6 @@ public static class TreadShredScreenshotBuild
             scenes = scenes,
             locationPathName = Path.Combine(output, "Tread Shred.app"),
             target = BuildTarget.StandaloneOSX,
-            // Store-capture player: never include Unity's Development Build watermark.
             options = BuildOptions.None
         });
 

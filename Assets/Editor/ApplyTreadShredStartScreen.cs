@@ -12,7 +12,6 @@ public static class ApplyTreadShredStartScreen
     private const string BackdropPath = "Assets/Image/TreadShredCommandBaseBackdrop.png";
     private const string BasePath = "Assets/Image/TreadShredBaseIcon.png";
     private const string AdvancePath = "Assets/Image/TreadShredAdvanceIcon.png";
-    // The original game's plain white play triangle and back arrow (D-013-AC-02 replaces them everywhere).
     public const string LegacyPlayPath = "Assets/Image/png/shopPlayButton.png";
     public const string LegacyBackPath = "Assets/Image/png/back_button.png";
     private const string SettingsPath = "Assets/Image/TreadShredSettingsIcon.png";
@@ -20,12 +19,7 @@ public static class ApplyTreadShredStartScreen
     private const string CameraPath = "Assets/Image/TreadShredCameraOpticsIcon.png";
     private const string SoundPath = "Assets/Image/TreadShredSoundIcon.png";
     private const string MusicPath = "Assets/Image/TreadShredMusicIcon.png";
-    private const string FontPath = "Assets/Art/BlackOpsOne-Regular.ttf";
 
-    /// <summary>
-    /// D-013-AC-02: wherever a build scene or prefab still shows the original white play triangle or back arrow,
-    /// it becomes the authored Advance chevron; back is the same chevron turned around, as on the settings panel.
-    /// </summary>
     [MenuItem("Tread Shred/Replace legacy play and back icons")]
     public static void ReplaceLegacyNavigationIcons()
     {
@@ -89,30 +83,30 @@ public static class ApplyTreadShredStartScreen
 
     public static void Run()
     {
-        ImportSprite(BackdropPath, 2048);
-        ImportSprite(BasePath, 2048);
+        TreadShredEditorUi.ImportSprite(BackdropPath, 2048);
+        TreadShredEditorUi.ImportSprite(BasePath, 2048);
 
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         var panelStart = FindByName(scene.GetRootGameObjects(), "PanelStart");
         if (panelStart == null)
             throw new System.InvalidOperationException("Could not find PanelStart in " + ScenePath);
 
-        var backdrop = EnsureImage(panelStart.transform, "TreadShredCommandBaseBackdrop");
-        SetStretch(backdrop.GetComponent<RectTransform>());
+        var backdrop = TreadShredEditorUi.EnsureImage(panelStart.transform, "TreadShredCommandBaseBackdrop");
+        TreadShredEditorUi.SetStretchRect(backdrop.GetComponent<RectTransform>());
         backdrop.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(BackdropPath);
         backdrop.preserveAspect = false;
         backdrop.color = new Color(1f, 1f, 1f, 0.90f);
         backdrop.raycastTarget = false;
         backdrop.transform.SetSiblingIndex(0);
 
-        var vignette = EnsureImage(panelStart.transform, "TreadShredCommandBaseVignette");
-        SetStretch(vignette.GetComponent<RectTransform>());
+        var vignette = TreadShredEditorUi.EnsureImage(panelStart.transform, "TreadShredCommandBaseVignette");
+        TreadShredEditorUi.SetStretchRect(vignette.GetComponent<RectTransform>());
         vignette.sprite = null;
         vignette.color = new Color(0.005f, 0.012f, 0.018f, 0.24f);
         vignette.raycastTarget = false;
         vignette.transform.SetSiblingIndex(1);
 
-        var hero = EnsureImage(panelStart.transform, "TreadShredCommandBaseHero");
+        var hero = TreadShredEditorUi.EnsureImage(panelStart.transform, "TreadShredCommandBaseHero");
         var heroRect = hero.GetComponent<RectTransform>();
         heroRect.anchorMin = new Vector2(0.24f, 0.05f);
         heroRect.anchorMax = new Vector2(0.76f, 0.73f);
@@ -139,7 +133,7 @@ public static class ApplyTreadShredStartScreen
         briefingRect.sizeDelta = new Vector2(720f, 34f);
         var briefingText = briefing.GetComponent<Text>() ?? briefing.gameObject.AddComponent<Text>();
         briefingText.text = "ARMORED COMBAT";
-        briefingText.font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+        briefingText.font = AssetDatabase.LoadAssetAtPath<Font>(TreadShredEditorUi.CommandFontPath);
         briefingText.fontSize = 22;
         briefingText.fontStyle = FontStyle.Normal;
         briefingText.alignment = TextAnchor.MiddleCenter;
@@ -157,17 +151,17 @@ public static class ApplyTreadShredStartScreen
 
     public static void ApplyControlLabels()
     {
-        var commandFont = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+        var commandFont = AssetDatabase.LoadAssetAtPath<Font>(TreadShredEditorUi.CommandFontPath);
         if (commandFont == null)
-            throw new System.InvalidOperationException("Missing command font at " + FontPath);
+            throw new System.InvalidOperationException("Missing command font at " + TreadShredEditorUi.CommandFontPath);
 
-        ImportSprite(AdvancePath, 2048);
-        ImportSprite(BasePath, 2048);
-        ImportSprite(SettingsPath, 2048);
-        ImportSprite(RedeployPath, 2048);
-        ImportSprite(CameraPath, 2048);
-        ImportSprite(SoundPath, 2048);
-        ImportSprite(MusicPath, 2048);
+        TreadShredEditorUi.ImportSprite(AdvancePath, 2048);
+        TreadShredEditorUi.ImportSprite(BasePath, 2048);
+        TreadShredEditorUi.ImportSprite(SettingsPath, 2048);
+        TreadShredEditorUi.ImportSprite(RedeployPath, 2048);
+        TreadShredEditorUi.ImportSprite(CameraPath, 2048);
+        TreadShredEditorUi.ImportSprite(SoundPath, 2048);
+        TreadShredEditorUi.ImportSprite(MusicPath, 2048);
 
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         var panelStart = FindByName(scene.GetRootGameObjects(), "PanelStart");
@@ -180,11 +174,6 @@ public static class ApplyTreadShredStartScreen
         if (option == null || stats == null || play == null)
             throw new System.InvalidOperationException("Could not find the start-screen command controls.");
 
-        // The legacy Control container was a 100x100 pixel layout island. In
-        // runtime that made the 20% and 80% child anchors collapse together,
-        // so Settings and Start Mission rendered on top of one another. Make
-        // the container span the full command canvas before positioning the
-        // controls relative to it.
         var control = panelStart.transform.Find("Control");
         if (control != null)
         {
@@ -252,8 +241,6 @@ public static class ApplyTreadShredStartScreen
             if (row == null || image.transform == row)
                 continue;
 
-            // Replace only the legacy state glyphs. Preserve every existing
-            // RectTransform so the original settings layout remains intact.
             var semantic = FindOptionSemantic(image.transform, optionPanel);
             image.sprite = semantic == "camera"
                 ? cameraIcon
@@ -346,8 +333,6 @@ public static class ApplyTreadShredStartScreen
         var image = row.GetComponent<Image>();
         if (image != null)
         {
-            // Keep the original row-sized hit target, but do not paint the
-            // old horizontal background across the natural scene.
             image.sprite = null;
             image.color = new Color(1f, 1f, 1f, 0.004f);
             image.raycastTarget = true;
@@ -390,13 +375,10 @@ public static class ApplyTreadShredStartScreen
 
     private static void EnsureSettingsIconStrip(Transform optionPanel)
     {
-        var strip = EnsureImage(optionPanel, "TreadShredSettingsIconStrip");
+        var strip = TreadShredEditorUi.EnsureImage(optionPanel, "TreadShredSettingsIconStrip");
         var rect = strip.GetComponent<RectTransform>();
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
-        // This matches the original row/icon coordinate system: the strip
-        // follows the icon column when the legacy settings animation slides
-        // the panel into view, regardless of device aspect ratio.
         rect.anchoredPosition = new Vector2(17f, -21f);
         rect.sizeDelta = new Vector2(210f, 760f);
         rect.localRotation = Quaternion.identity;
@@ -447,7 +429,7 @@ public static class ApplyTreadShredStartScreen
     private static void ConfigureSettingsRailElement(Transform parent, string name, Vector2 position,
         Vector2 size, Color color, bool outlined)
     {
-        var image = EnsureImage(parent, name);
+        var image = TreadShredEditorUi.EnsureImage(parent, name);
         var rect = image.GetComponent<RectTransform>();
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
@@ -582,11 +564,6 @@ public static class ApplyTreadShredStartScreen
         if (advanceIcon == null)
             return;
 
-        // BackOption is the large legacy white arrow shown over the settings
-        // panel. BackStatic and BackStatic (1) are the equivalent navigation
-        // controls for the stats panel. Use the same authored advance icon as
-        // the mission navigation, rotated 180 degrees for a consistent,
-        // aggressive back command.
         foreach (var candidate in panelStart.GetComponentsInChildren<Transform>(true))
         {
             if (candidate.name != "BackOption" && candidate.name != "BackStatic" && candidate.name != "BackStatic (1)")
@@ -654,7 +631,7 @@ public static class ApplyTreadShredStartScreen
 
         var text = textTransform.GetComponent<Text>();
         text.text = value;
-        text.font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+        text.font = AssetDatabase.LoadAssetAtPath<Font>(TreadShredEditorUi.CommandFontPath);
         text.fontSize = 15;
         text.alignment = TextAnchor.MiddleCenter;
         text.color = Color.white;
@@ -665,7 +642,6 @@ public static class ApplyTreadShredStartScreen
         var outline = textTransform.GetComponent<Outline>() ?? textTransform.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color(0f, 0f, 0f, 0.95f);
         outline.effectDistance = new Vector2(1.5f, -1.5f);
-        // The back control is the advance icon turned 180 degrees; its label must not turn with it.
         TreadShredUi.KeepUpright(label);
         EditorUtility.SetDirty(label.gameObject);
         EditorUtility.SetDirty(textTransform.gameObject);
@@ -678,12 +654,6 @@ public static class ApplyTreadShredStartScreen
         if (controller == null)
             return;
 
-        // The imported legacy Option clip animates the root Control container
-        // from the old 100x100 layout. That curve wins again after the
-        // transition completes, which is why a one-shot runtime correction
-        // eventually puts SETTINGS over the WAR RECORD icon and pushes START
-        // MISSION off-screen. The menu now owns the Control layout, so the
-        // settings transition must not animate it at all.
         foreach (var clip in controller.animationClips)
         {
             if (clip == null || clip.name != "Option")
@@ -782,42 +752,6 @@ public static class ApplyTreadShredStartScreen
         var outline = textTransform.GetComponent<Outline>();
         outline.effectColor = new Color(0f, 0f, 0f, 0.95f);
         outline.effectDistance = new Vector2(2f, -2f);
-    }
-
-    private static void ImportSprite(string path, int maxSize)
-    {
-        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-        var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-        if (importer == null)
-            return;
-        importer.textureType = TextureImporterType.Sprite;
-        importer.spriteImportMode = SpriteImportMode.Single;
-        importer.sRGBTexture = true;
-        importer.alphaSource = TextureImporterAlphaSource.FromInput;
-        importer.wrapMode = TextureWrapMode.Clamp;
-        importer.filterMode = FilterMode.Bilinear;
-        importer.maxTextureSize = maxSize;
-        importer.SaveAndReimport();
-    }
-
-    private static Image EnsureImage(Transform parent, string name)
-    {
-        var child = parent.Find(name);
-        if (child == null)
-        {
-            child = new GameObject(name, typeof(RectTransform), typeof(Image)).transform;
-            child.SetParent(parent, false);
-        }
-        return child.GetComponent<Image>();
-    }
-
-    private static void SetStretch(RectTransform rect)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        rect.anchoredPosition = Vector2.zero;
     }
 
     private static GameObject FindByName(GameObject[] roots, string name)

@@ -2,11 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# OTA_DIR, OTA_BUNDLE_ID and OTA_TITLE default to the game; the OTA-only admin app sets all three so it is served
-# from its own folder and never touches the game's files.
 OTA_DIR="${OTA_DIR:-$ROOT_DIR/Builds/iOSDevice/ota}"
 IPA_PATH="${1:-$OTA_DIR/TreadShred.ipa}"
-# Port: second argument, then $PORT, then 8765. Pick one no other app owns.
 PORT="${2:-${PORT:-8765}}"
 HTTP_LOG="$OTA_DIR/http.log"
 TUNNEL_LOG="$OTA_DIR/cloudflared.log"
@@ -94,9 +91,6 @@ cat > "$OTA_DIR/manifest.plist" <<EOF
 </dict></dict></array>
 </dict></plist>
 EOF
-# Python's built-in server labels .plist as application/octet-stream. Keep
-# the canonical plist for inspection, but serve an identical .xml copy so
-# iOS receives an XML content type when it requests the OTA manifest.
 cp "$OTA_DIR/manifest.plist" "$OTA_DIR/manifest.xml"
 
 MANIFEST_URL="${TUNNEL_URL}/manifest.xml"
@@ -115,7 +109,6 @@ cat > "$OTA_DIR/install.html" <<EOF
 </html>
 EOF
 
-# D-015-AC-01: no link is printed until the install page, manifest and IPA all answer HTTP 200.
 for URL in "${TUNNEL_URL}/install.html" "${TUNNEL_URL}/manifest.xml" "${TUNNEL_URL}/TreadShred.ipa"; do
   for _ in $(seq 1 20); do
     if curl --resolve "$TUNNEL_HOST:443:$TUNNEL_IP" --http1.1 -fsSI --max-time 20 -o /dev/null "$URL" >/dev/null 2>&1; then break; fi

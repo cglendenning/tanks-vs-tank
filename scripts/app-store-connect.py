@@ -65,19 +65,17 @@ import store_copy
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_ID = "com.tgts.tanksvstank"
-# The publisher (Craig Glendenning); TGTStudios, the previous owner, is on versions up to 1.9.4.
 COPYRIGHT = "2026 Craig Glendenning"
 LEADERBOARD = {
-    "vendorIdentifier": "treadshred.best_run",  # TreadShredLeaderboard.GameCenterId
+    "vendorIdentifier": "treadshred.best_run",
     "referenceName": "High Score",
     "defaultFormatter": "INTEGER",
     "submissionType": "BEST_SCORE",
     "scoreSortType": "DESC",
     "scoreRangeStart": "0",
-    "scoreRangeEnd": "253200",  # ScoreRules.MaxRunScore: (222 kills x 100 + 40 clears x 500) x (1 + 2 + 3)
+    "scoreRangeEnd": "253200",
 }
 LEADERBOARD_NAME = {"locale": "en-US", "name": "HIGH SCORE"}
-# Boards the game no longer submits to; archived (reversible), never deleted.
 RETIRED = ["treadshred.total_score", "treadshred.high_score"]
 
 
@@ -102,7 +100,6 @@ class AppStoreConnect:
         except urllib.error.HTTPError as error:
             details = json.loads(error.read() or b"{}").get("errors", [])
             reasons = "; ".join(f"{e.get('code')}: {e.get('detail') or e.get('title')}" for e in details)
-            # A refused review lists its real causes under meta.associatedErrors, keyed by resource.
             for e in details:
                 for resource, problems in (e.get("meta", {}).get("associatedErrors") or {}).items():
                     reasons += "".join(f"\n  {resource}: {x.get('code')}: {x.get('detail') or x.get('title')}" for x in problems)
@@ -129,7 +126,6 @@ def game_center(api):
         print("Game Center already enabled:", detail["id"])
 
     boards = api.call("GET", f"/v1/gameCenterDetails/{detail['id']}/gameCenterLeaderboards")["data"]
-    # Retire old boards first: archived (reversible), and renamed so their names can be reused.
     for retired in boards:
         attributes = retired["attributes"]
         if attributes["vendorIdentifier"] not in RETIRED:
@@ -299,7 +295,6 @@ def creative_assets(api, paths):
                   api, "appAssetLibraryVideos", "appAssetLibraries", library, path, relationship="assetLibrary",
                   attributes={"category": "CREATIVE_ASSETS", "referenceName": Path(path).stem}, checksum=False)
               for path in paths]
-    # COMPLETE means uploaded but still post-processing; App Review accepts the asset from PREPARE_FOR_SUBMISSION on.
     for video, path in zip(videos, paths):
         for _ in range(60):
             attributes = api.call("GET", f"/v1/appAssetLibraryVideos/{video}")["data"]["attributes"]
@@ -346,7 +341,6 @@ def localization_media(api, kind, loc_id, iphone_shots, ipad_shots, preview=None
         for shot in shots:
             upload_asset(api, "appScreenshots", "appScreenshotSets", set_id, shot)
         print(f"{display}: {len(shots)} screenshots uploaded")
-    # App Review refuses screenshots still being processed (ASSET_IN_POST_PROCESSING).
     for _ in range(60):
         states = [shot["attributes"].get("assetDeliveryState", {}).get("state")
                   for s in api.call("GET", f"/v1/{kind}/{loc_id}/appScreenshotSets")["data"]
@@ -456,14 +450,12 @@ def attach_build(api, version, build_number):
 AWAITING_REVIEW = ("PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "DEVELOPER_REJECTED")
 
 
-# D-037 R-STARTER-PACK: the one-time Starter Pack (GemCatalog.StarterPack). Consumable, so a reinstall never re-grants it.
 STARTER_PACK = {"product_id": "treadshred.starter300", "usd": "0.99", "name": "Starter Pack",
                 "description": "One time: armor, firepower, speed and Seeker",
                 "review_note": "One-time bundle for $0.99: 6 units of supply (armor, firepower, speed, Overdrive and the "
                                "Seeker shell) equipped at once. It is offered for 15 minutes once a new player has cleared "
                                "mission 5: over each result screen (with a free 30-second test drive), on the revive panel "
                                "(with the revive included) and in Settings (in place of the 100-gem pack)."}
-# D-047: the War Chest, $4.99, bought as often as a player wants, 15 units of supply (the 1,500 gems they cost) equipped at once.
 WAR_CHEST = {"product_id": "treadshred.warchest", "usd": "4.99", "name": "War Chest",
              "description": "Armor, firepower, speed and every special weapon",
              "review_note": "Bundle for $4.99, buyable again any time: 15 units of supply (armor, firepower, speed, "
@@ -505,9 +497,6 @@ def one_time_pack(api, pack, review_screenshot=None):
                    {"inAppPurchaseV2": {"data": {"type": "inAppPurchases", "id": iap_id}}})
         print("  en-US name and description written", flush=True)
     elif all((loc["attributes"]["name"], loc["attributes"]["description"]) != wanted for loc in english):
-        # What the pack holds changed (D-037 Starter Pack stack). Apple refuses edits to the approved copy (409
-        # "ACTIVE state"); a second en-US localization is the pending draft, live once the next version's review
-        # approves it. A draft not yet submitted is edited in place.
         draft = next((loc for loc in english if loc["attributes"].get("state") != "APPROVED"), None)
         if draft is None:
             api.create("inAppPurchaseLocalizations", {"locale": "en-US", "name": pack["name"],
@@ -593,20 +582,16 @@ def submit(api, version, hold=False):
     if not build:
         raise SystemExit(f"{version} has no build attached")
     if build["attributes"].get("usesNonExemptEncryption") is None:
-        # The game uses only the platform's standard HTTPS, which is exempt from export documentation.
         api.call("PATCH", f"/v1/builds/{build['id']}", {"data": {"type": "builds", "id": build["id"],
                  "attributes": {"usesNonExemptEncryption": False}}})
     api.call("PATCH", f"/v1/appStoreVersions/{target['id']}", {"data": {"type": "appStoreVersions", "id": target["id"],
              "attributes": {"releaseType": "MANUAL" if hold else "AFTER_APPROVAL"}}})
-    # The build carries the Game Center entitlement, so the version must be linked to Game Center. Boards go
-    # live through their versions in the submission; Apple refuses those while an old draft release exists.
     if not api.call("GET", f"/v1/appStoreVersions/{target['id']}/gameCenterAppVersion").get("data"):
         api.create("gameCenterAppVersions", None, {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": target["id"]}}})
     detail = api.call("GET", f"/v1/apps/{app}/gameCenterDetail")["data"]["id"]
     for release in api.call("GET", f"/v1/gameCenterDetails/{detail}/leaderboardReleases")["data"]:
         if not release["attributes"].get("live"):
             api.call("DELETE", f"/v1/gameCenterLeaderboardReleases/{release['id']}")
-    # Reuse a draft submission left by an earlier attempt; Apple allows only one open per platform.
     drafts = [s for s in api.call("GET", f"/v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS")["data"]
               if s["attributes"].get("state") == "READY_FOR_REVIEW"]
     submission = drafts[0] if drafts else api.create("reviewSubmissions", {"platform": "IOS"}, {"app": {"data": {"type": "apps", "id": app}}})

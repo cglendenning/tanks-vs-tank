@@ -15,7 +15,6 @@ Authenticates with the service account key at $PLAY_KEY_FILE (default
 ~/.play-console/tread-shred-play.json); the account needs Tread Shred permissions in the Play Console.
 """
 import json
-import re
 import os
 import sys
 import time
@@ -30,18 +29,14 @@ import store_copy
 PACKAGE = "com.tgts.tankkvstank"
 API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/" + PACKAGE
 GAMES_API = "https://gamesconfiguration.googleapis.com/games/v1configuration/applications/"
-# D-032-AC-04: the Play Games HIGH SCORE board the game submits to, with the same limits as Game Center's.
-PLAY_GAMES_BOARD = "CgkIg7WH2cUEEAIQAA"  # TreadShredLeaderboard.PlayGamesId
+PLAY_GAMES_BOARD = "CgkIg7WH2cUEEAIQAA"
 LEADERBOARD = {
     "scoreOrder": "LARGER_IS_BETTER",
     "scoreMin": "0",
-    "scoreMax": "253200",  # ScoreRules.MaxRunScore: (222 kills x 100 + 40 clears x 500) x (1 + 2 + 3)
+    "scoreMax": "253200",
 }
-# R-GEM-PACKS: the same product IDs and USD prices as App Store Connect (GemCatalog.Packs).
 PACKS = [("treadshred.gems100", 100, "0.99"), ("treadshred.gems550", 550, "4.99"), ("treadshred.gems1200", 1200, "9.99")]
-# D-037 R-STARTER-PACK: the one-time Starter Pack, 6 units of supply (600 gems) equipped at once (GemCatalog.StarterPack).
 STARTER_PACK = ("treadshred.starter300", 600, "0.99")
-# D-047 R-WAR-CHEST: the War Chest, bought as often as a player wants, 15 units of supply (1,500 gems) equipped at once (GemCatalog.WarChest).
 WAR_CHEST = ("treadshred.warchest", 1500, "4.99")
 PURCHASE_OPTION = "buy"
 
@@ -160,7 +155,6 @@ def play_listing():
 
 
 def upload(auth, path, url):
-    # Play takes bundles as octet-stream but images only with their own media type.
     kind = "image/png" if str(path).endswith(".png") else "application/octet-stream"
     request = urllib.request.Request(url, method="POST", data=Path(path).read_bytes(),
                                      headers={"Authorization": "Bearer " + auth, "Content-Type": kind})
@@ -177,7 +171,6 @@ def release(auth, bundle, fraction, draft=False):
     upload_api = API.replace("/androidpublisher/v3/", "/upload/androidpublisher/v3/")
     edit = call("POST", "/edits", auth, {})["id"]
     version_code = upload(auth, bundle, f"{upload_api}/edits/{edit}/bundles?uploadType=media")["versionCode"]
-    # Google takes a full release as "completed" with no fraction; a fraction must stay below 1.
     if draft:
         rollout = {"status": "draft"}
     elif float(fraction) >= 1:

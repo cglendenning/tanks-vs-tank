@@ -16,57 +16,43 @@ public static class ApplyTreadShredVisualRefresh
     private const string LivesIconPath = "Assets/Image/TreadShredLivesIcon.png";
     private const string WallTexturePath = "Assets/Art/TreadShredFortificationWallTexture.png";
     private const string WallTorchPath = "Assets/Art/TreadShredWallTorch.png";
-    private const string MissionBoardPath = "Assets/Image/TreadShredMissionBoard.png";
     private const string CanvasPath = "Assets/Prefab/Canvas.prefab";
-    private const string PanelMenuPath = "Assets/Prefab/PanelMenu.prefab";
     private const string PlayerTankMaterialPath = "Assets/Art/TreadShredPlayerTank.mat";
     private const string EnemyTankMaterialPath = "Assets/Art/TreadShredEnemyTank.mat";
-    private const string CommandFontPath = "Assets/Art/BlackOpsOne-Regular.ttf";
 
     public static void Run()
     {
         var tankTexture = LoadTexture(TankTexturePath);
         var missileTexture = LoadTexture(MissileTexturePath);
-        var baseIcon = LoadSprite(BaseIconPath);
-        var advanceIcon = LoadSprite(AdvanceIconPath);
-        var redeployIcon = LoadSprite(RedeployIconPath);
-        var livesIcon = LoadSprite(LivesIconPath);
+        var baseIcon = TreadShredEditorUi.ImportSprite(BaseIconPath);
+        var advanceIcon = TreadShredEditorUi.ImportSprite(AdvanceIconPath);
+        var redeployIcon = TreadShredEditorUi.ImportSprite(RedeployIconPath);
+        var livesIcon = TreadShredEditorUi.ImportSprite(LivesIconPath);
         var wallTexture = LoadTexture(WallTexturePath);
-        var wallTorch = LoadSprite(WallTorchPath);
-        var missionBoard = LoadSprite(MissionBoardPath);
-        var commandFont = AssetDatabase.LoadAssetAtPath<Font>(CommandFontPath);
+        var wallTorch = TreadShredEditorUi.ImportSprite(WallTorchPath);
+        var commandFont = AssetDatabase.LoadAssetAtPath<Font>(TreadShredEditorUi.CommandFontPath);
         if (commandFont == null)
-            throw new FileNotFoundException("Missing command font", CommandFontPath);
+            throw new FileNotFoundException("Missing command font", TreadShredEditorUi.CommandFontPath);
         ApplyTankMaterials(tankTexture);
         ApplyMissileMaterials(missileTexture);
         ApplyGroundMaterials();
         ApplyWallMaterials(wallTexture);
         ApplyTeamTankMaterials(tankTexture);
         ApplyArenaTorches(wallTorch);
-        ApplyMissionSelectUi(missionBoard, advanceIcon, commandFont);
         ApplyCombatUi(baseIcon, advanceIcon, redeployIcon, livesIcon, commandFont);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         Debug.Log("[VISUAL REFRESH] Applied armored tank, missile, mission board, fortified walls, and animated torches.");
     }
 
-    public static void ApplyTorchesOnly()
-    {
-        var wallTorch = LoadSprite(WallTorchPath);
-        ApplyArenaTorches(wallTorch);
-        AssetDatabase.SaveAssets();
-        AssetDatabase.Refresh();
-        Debug.Log("[VISUAL REFRESH] Re-attached animated torches to the arena corner posts.");
-    }
-
     [MenuItem("Tread Shred/Apply BASE confirmation dialog")]
     public static void ApplyBaseConfirmationDialog()
     {
-        var baseIcon = LoadSprite(BaseIconPath);
-        var redeployIcon = LoadSprite(RedeployIconPath);
-        var commandFont = AssetDatabase.LoadAssetAtPath<Font>(CommandFontPath);
+        var baseIcon = TreadShredEditorUi.ImportSprite(BaseIconPath);
+        var redeployIcon = TreadShredEditorUi.ImportSprite(RedeployIconPath);
+        var commandFont = AssetDatabase.LoadAssetAtPath<Font>(TreadShredEditorUi.CommandFontPath);
         if (commandFont == null)
-            throw new FileNotFoundException("Missing command font", CommandFontPath);
+            throw new FileNotFoundException("Missing command font", TreadShredEditorUi.CommandFontPath);
 
         var canvas = PrefabUtility.LoadPrefabContents(CanvasPath);
         try
@@ -100,25 +86,6 @@ public static class ApplyTreadShredVisualRefresh
         }
 
         return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-    }
-
-    private static Sprite LoadSprite(string path)
-    {
-        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-        var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-        if (importer != null)
-        {
-            importer.textureType = TextureImporterType.Sprite;
-            importer.spriteImportMode = SpriteImportMode.Single;
-            importer.sRGBTexture = true;
-            importer.alphaSource = TextureImporterAlphaSource.FromInput;
-            importer.wrapMode = TextureWrapMode.Clamp;
-            importer.filterMode = FilterMode.Bilinear;
-            importer.maxTextureSize = 1024;
-            importer.SaveAndReimport();
-        }
-
-        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
 
     private static void ApplyTankMaterials(Texture2D texture)
@@ -377,7 +344,7 @@ public static class ApplyTreadShredVisualRefresh
         {
             var victoryRoot = FindByPath(canvas.transform, "PanelVictoryFailure/Victory");
             if (victoryRoot != null)
-                SetStretchRect(victoryRoot.GetComponent<RectTransform>(), Vector2.zero, Vector2.one);
+                TreadShredEditorUi.SetStretchRect(victoryRoot.GetComponent<RectTransform>(), Vector2.zero, Vector2.one);
             ConfigureCommandStrip(victoryRoot);
 
             ConfigureCommandButton(
@@ -400,315 +367,6 @@ public static class ApplyTreadShredVisualRefresh
         finally
         {
             PrefabUtility.UnloadPrefabContents(canvas);
-        }
-    }
-
-    private static void ApplyMissionSelectUi(Sprite boardSprite, Sprite advanceIcon, Font commandFont)
-    {
-        var canvas = PrefabUtility.LoadPrefabContents(CanvasPath);
-        try
-        {
-            var menu = canvas.GetComponentsInChildren<Transform>(true)
-                .FirstOrDefault(transform => transform.name == "PanelMenu");
-            if (menu == null)
-                menu = canvas.transform;
-            if (menu == null)
-                return;
-
-            var board = EnsureImage(menu, "MissionBoardBackdrop");
-            var boardRect = board.GetComponent<RectTransform>();
-            SetStretchRect(boardRect, new Vector2(0.115f, 0.035f), new Vector2(0.965f, 0.975f));
-            board.transform.SetSiblingIndex(0);
-            var boardImage = board.GetComponent<Image>();
-            boardImage.sprite = boardSprite;
-            boardImage.type = Image.Type.Simple;
-            boardImage.preserveAspect = false;
-            boardImage.color = Color.white;
-            boardImage.raycastTarget = false;
-
-            var header = EnsureImage(menu, "MissionBoardHeader");
-            var headerRect = header.GetComponent<RectTransform>();
-            SetStretchRect(headerRect, new Vector2(0.155f, 0.825f), new Vector2(0.925f, 0.965f));
-            header.transform.SetSiblingIndex(1);
-            var headerImage = header.GetComponent<Image>();
-            headerImage.color = new Color(0.01f, 0.025f, 0.04f, 0.88f);
-            headerImage.raycastTarget = false;
-            var headerOutline = header.GetComponent<Outline>() ?? header.AddComponent<Outline>();
-            headerOutline.effectColor = new Color(0.20f, 0.75f, 0.82f, 0.62f);
-            headerOutline.effectDistance = new Vector2(2f, -2f);
-            headerOutline.useGraphicAlpha = true;
-            ConfigureStripAccent(header.transform, "CyanRule", new Vector2(0f, 0f), new Vector2(0.72f, 0.025f),
-                new Color(0.20f, 0.78f, 0.85f, 0.90f));
-            ConfigureStripAccent(header.transform, "OrangeRule", new Vector2(0.72f, 0f), new Vector2(1f, 0.025f),
-                new Color(0.96f, 0.43f, 0.10f, 0.90f));
-
-            ConfigureMissionHeaderText(menu, "TextTank (2)", "MISSION SELECT", commandFont,
-                new Vector2(0.175f, 0.85f), new Vector2(0.90f, 0.955f), 34, TextAnchor.MiddleLeft);
-            ConfigureMissionHeaderText(menu, "TextTank (3)", "SELECT A MISSION", commandFont,
-                new Vector2(0.175f, 0.80f), new Vector2(0.90f, 0.855f), 15, TextAnchor.MiddleLeft);
-
-            var scroll = FindByPath(menu, "Scroll");
-            if (scroll != null)
-            {
-                var scrollRect = scroll.GetComponent<RectTransform>();
-                SetStretchRect(scrollRect, new Vector2(0.165f, 0.155f), new Vector2(0.915f, 0.805f));
-                var scrollImage = scroll.GetComponent<Image>();
-                if (scrollImage != null)
-                {
-                    scrollImage.color = new Color(0.01f, 0.025f, 0.04f, 0.32f);
-                    scrollImage.raycastTarget = false;
-                }
-            }
-
-            var content = FindByPath(menu, "Scroll/Panel");
-            if (content != null)
-            {
-                var contentRect = content.GetComponent<RectTransform>();
-                contentRect.anchorMin = new Vector2(0f, 1f);
-                contentRect.anchorMax = new Vector2(1f, 1f);
-                contentRect.pivot = new Vector2(0.5f, 1f);
-                contentRect.anchoredPosition = Vector2.zero;
-                contentRect.sizeDelta = new Vector2(0f, 13f * 58f + 16f);
-
-                var layoutGroups = content.GetComponents<LayoutGroup>();
-                foreach (var layout in layoutGroups)
-                    layout.enabled = false;
-
-                var missionIndex = 0;
-                foreach (Transform child in content)
-                {
-                    var button = child.GetComponent<Button>();
-                    var childRect = child.GetComponent<RectTransform>();
-                    if (button == null || childRect == null)
-                        continue;
-
-                    var column = missionIndex % 2;
-                    var row = missionIndex / 2;
-                    childRect.anchorMin = new Vector2(0.5f, 1f);
-                    childRect.anchorMax = new Vector2(0.5f, 1f);
-                    childRect.pivot = new Vector2(0.5f, 1f);
-                    childRect.sizeDelta = new Vector2(350f, 48f);
-                    childRect.anchoredPosition = new Vector2(column == 0 ? -190f : 190f, -8f - row * 58f);
-
-                    var buttonImage = child.GetComponent<Image>();
-                    if (buttonImage != null)
-                    {
-                        buttonImage.color = new Color(0.025f, 0.055f, 0.075f, 0.97f);
-                        buttonImage.raycastTarget = true;
-                        var outline = child.GetComponent<Outline>() ?? child.gameObject.AddComponent<Outline>();
-                        outline.effectColor = new Color(0.14f, 0.52f, 0.60f, 0.56f);
-                        outline.effectDistance = new Vector2(1.5f, -1.5f);
-                        outline.useGraphicAlpha = true;
-                    }
-
-                    if (child.childCount > 2)
-                    {
-                        var label = child.GetChild(2).GetComponent<Text>();
-                        if (label != null)
-                        {
-                            var labelRect = label.GetComponent<RectTransform>();
-                            labelRect.anchorMin = new Vector2(0.06f, 0f);
-                            labelRect.anchorMax = new Vector2(0.80f, 1f);
-                            labelRect.offsetMin = Vector2.zero;
-                            labelRect.offsetMax = Vector2.zero;
-                            label.alignment = TextAnchor.MiddleLeft;
-                            label.font = commandFont;
-                            label.fontSize = 22;
-                            label.resizeTextForBestFit = true;
-                            label.resizeTextMinSize = 14;
-                            label.resizeTextMaxSize = 22;
-                            label.color = Color.white;
-                            label.horizontalOverflow = HorizontalWrapMode.Overflow;
-                            label.verticalOverflow = VerticalWrapMode.Truncate;
-                            var textOutline = label.GetComponent<Outline>() ?? label.gameObject.AddComponent<Outline>();
-                            textOutline.effectColor = new Color(0f, 0f, 0f, 0.95f);
-                            textOutline.effectDistance = new Vector2(1.5f, -1.5f);
-                            textOutline.useGraphicAlpha = true;
-                            EditorUtility.SetDirty(label);
-                        }
-                    }
-
-                    if (child.childCount > 3)
-                    {
-                        var statusRect = child.GetChild(3).GetComponent<RectTransform>();
-                        statusRect.anchorMin = new Vector2(0.80f, 0.12f);
-                        statusRect.anchorMax = new Vector2(0.96f, 0.88f);
-                        statusRect.offsetMin = Vector2.zero;
-                        statusRect.offsetMax = Vector2.zero;
-                        statusRect.localScale = Vector3.one * 0.72f;
-                        EditorUtility.SetDirty(statusRect);
-                    }
-
-                    EditorUtility.SetDirty(childRect);
-                    EditorUtility.SetDirty(button);
-                    missionIndex++;
-                }
-            }
-
-            ConfigureMissionDeployButton(FindByPath(menu, "Play"), advanceIcon, commandFont);
-            ConfigureMissionInfoText(FindByPath(menu, "Level"), commandFont, "MISSION: 01", new Vector2(0.175f, 0.075f), new Vector2(0.40f, 0.13f));
-            ConfigureMissionInfoText(FindByPath(menu, "Hightscore"), commandFont, "HIGH SCORE: 0", new Vector2(0.40f, 0.075f), new Vector2(0.67f, 0.13f));
-            ConfigureMissionInfoText(FindByPath(menu, "Rank"), commandFont, "MEDAL: UNRANKED", new Vector2(0.67f, 0.075f), new Vector2(0.88f, 0.13f));
-
-            foreach (var button in menu.GetComponentsInChildren<Button>(true))
-            {
-                if (!button.name.ToLowerInvariant().Contains("back"))
-                    continue;
-                ConfigureMissionBackControl(button.transform, advanceIcon);
-            }
-
-            // Some Unity versions keep the visible glyph on a child Image or
-            // serialize the navigation object without a Button component. Fix
-            // those variants too, otherwise the legacy white arrow survives
-            // in the generated player.
-            foreach (var candidate in menu.GetComponentsInChildren<Transform>(true))
-            {
-                if (!candidate.name.ToLowerInvariant().Contains("back"))
-                    continue;
-                if (candidate.GetComponentsInChildren<Image>(true).Length == 0)
-                    continue;
-                ConfigureMissionBackControl(candidate, advanceIcon);
-            }
-
-            PrefabUtility.SaveAsPrefabAsset(canvas, PanelMenuPath);
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(canvas);
-        }
-    }
-
-    private static void ConfigureMissionHeaderText(Transform menu, string path, string value, Font font, Vector2 anchorMin, Vector2 anchorMax, int fontSize, TextAnchor alignment)
-    {
-        var text = FindByPath(menu, path);
-        if (text == null)
-            return;
-        var label = text.GetComponent<Text>();
-        var rect = text.GetComponent<RectTransform>();
-        if (label == null || rect == null)
-            return;
-        SetStretchRect(rect, anchorMin, anchorMax);
-        label.text = value;
-        label.font = font;
-        label.fontSize = fontSize;
-        label.alignment = alignment;
-        label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = Mathf.Max(10, fontSize - 10);
-        label.resizeTextMaxSize = fontSize;
-        label.color = Color.white;
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        label.verticalOverflow = VerticalWrapMode.Truncate;
-        label.raycastTarget = false;
-        var outline = label.GetComponent<Outline>() ?? label.gameObject.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 0.92f);
-        outline.effectDistance = new Vector2(2f, -2f);
-        outline.useGraphicAlpha = true;
-        EditorUtility.SetDirty(label);
-    }
-
-    private static void ConfigureMissionInfoText(Transform textTransform, Font font, string value, Vector2 anchorMin, Vector2 anchorMax)
-    {
-        if (textTransform == null)
-            return;
-        var label = textTransform.GetComponent<Text>();
-        var rect = textTransform.GetComponent<RectTransform>();
-        if (label == null || rect == null)
-            return;
-        SetStretchRect(rect, anchorMin, anchorMax);
-        label.text = value;
-        label.font = font;
-        label.fontSize = 15;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 10;
-        label.resizeTextMaxSize = 15;
-        label.color = new Color(0.78f, 0.90f, 0.92f, 1f);
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        label.verticalOverflow = VerticalWrapMode.Truncate;
-        label.raycastTarget = false;
-        EditorUtility.SetDirty(label);
-    }
-
-    private static void ConfigureMissionDeployButton(Transform button, Sprite advanceIcon, Font commandFont)
-    {
-        if (button == null)
-            return;
-        var rect = button.GetComponent<RectTransform>();
-        if (rect != null)
-        {
-            rect.anchorMin = rect.anchorMax = new Vector2(0.90f, 0.085f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(182f, 136f);
-            rect.localRotation = Quaternion.identity;
-            rect.localScale = Vector3.one;
-            EditorUtility.SetDirty(rect);
-        }
-        foreach (var image in button.GetComponentsInChildren<Image>(true))
-        {
-            image.sprite = advanceIcon;
-            image.type = Image.Type.Simple;
-            image.preserveAspect = true;
-            image.color = Color.white;
-            image.raycastTarget = true;
-            EditorUtility.SetDirty(image);
-        }
-
-        var textTargets = button.GetComponentsInChildren<Text>(true);
-        for (var index = 0; index < textTargets.Length; index++)
-        {
-            var label = textTargets[index];
-            if (index == 0)
-            {
-                label.text = "START MISSION";
-                label.font = commandFont;
-                label.fontSize = 22;
-                label.alignment = TextAnchor.MiddleCenter;
-                label.color = Color.white;
-                label.resizeTextForBestFit = true;
-                label.resizeTextMinSize = 14;
-                label.resizeTextMaxSize = 22;
-                label.raycastTarget = false;
-                var labelRect = label.GetComponent<RectTransform>();
-                if (labelRect != null)
-                {
-                    labelRect.anchorMin = new Vector2(0.5f, 0.02f);
-                    labelRect.anchorMax = new Vector2(0.5f, 0.02f);
-                    labelRect.pivot = new Vector2(0.5f, 0f);
-                    labelRect.anchoredPosition = Vector2.zero;
-                    labelRect.sizeDelta = new Vector2(182f, 32f);
-                    EditorUtility.SetDirty(labelRect);
-                }
-                label.gameObject.SetActive(true);
-                EditorUtility.SetDirty(label);
-            }
-            else
-                label.gameObject.SetActive(false);
-        }
-    }
-
-    private static void ConfigureMissionBackControl(Transform control, Sprite advanceIcon)
-    {
-        var rect = control.GetComponent<RectTransform>();
-        if (rect != null)
-        {
-            rect.anchorMin = rect.anchorMax = new Vector2(0.075f, 0.89f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(104f, 104f);
-            rect.localRotation = Quaternion.Euler(0f, 0f, 180f);
-            rect.localScale = Vector3.one;
-            EditorUtility.SetDirty(rect);
-        }
-
-        foreach (var image in control.GetComponentsInChildren<Image>(true))
-        {
-            image.sprite = advanceIcon;
-            image.type = Image.Type.Simple;
-            image.preserveAspect = true;
-            image.color = Color.white;
-            image.raycastTarget = true;
-            EditorUtility.SetDirty(image);
         }
     }
 
@@ -775,15 +433,14 @@ public static class ApplyTreadShredVisualRefresh
         if (victoryRoot == null)
             return;
 
-        var strip = EnsureImage(victoryRoot, "CommandStrip");
+        var strip = TreadShredEditorUi.EnsureImage(victoryRoot, "CommandStrip");
         var stripRect = strip.GetComponent<RectTransform>();
-        SetStretchRect(stripRect, new Vector2(0.055f, 0.025f), new Vector2(0.945f, 0.35f));
+        TreadShredEditorUi.SetStretchRect(stripRect, new Vector2(0.055f, 0.025f), new Vector2(0.945f, 0.35f));
         strip.transform.SetSiblingIndex(0);
-        var stripImage = strip.GetComponent<Image>();
-        stripImage.color = new Color(0.015f, 0.035f, 0.055f, 0.94f);
-        stripImage.raycastTarget = false;
+        strip.color = new Color(0.015f, 0.035f, 0.055f, 0.94f);
+        strip.raycastTarget = false;
 
-        var outline = strip.GetComponent<Outline>() ?? strip.AddComponent<Outline>();
+        var outline = strip.GetComponent<Outline>() ?? strip.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color(0.20f, 0.72f, 0.78f, 0.48f);
         outline.effectDistance = new Vector2(2f, -2f);
         outline.useGraphicAlpha = true;
@@ -819,7 +476,7 @@ public static class ApplyTreadShredVisualRefresh
         if (legacyText != null)
             legacyText.gameObject.SetActive(false);
 
-        var plate = EnsureImage(button, "LabelPlate");
+        var plate = TreadShredEditorUi.EnsureImage(button, "LabelPlate");
         var plateRect = plate.GetComponent<RectTransform>();
         plateRect.anchorMin = new Vector2(0f, 0f);
         plateRect.anchorMax = new Vector2(1f, 0f);
@@ -827,9 +484,9 @@ public static class ApplyTreadShredVisualRefresh
         plateRect.anchoredPosition = new Vector2(0f, -4f);
         var isNextMission = label == "NEXT MISSION";
         plateRect.sizeDelta = new Vector2(isNextMission ? 54f : -10f, 38f);
-        plate.GetComponent<Image>().color = new Color(0.01f, 0.02f, 0.03f, 0.88f);
-        plate.GetComponent<Image>().raycastTarget = false;
-        var plateOutline = plate.GetComponent<Outline>() ?? plate.AddComponent<Outline>();
+        plate.color = new Color(0.01f, 0.02f, 0.03f, 0.88f);
+        plate.raycastTarget = false;
+        var plateOutline = plate.GetComponent<Outline>() ?? plate.gameObject.AddComponent<Outline>();
         plateOutline.effectColor = new Color(0.93f, 0.42f, 0.10f, 0.62f);
         plateOutline.effectDistance = new Vector2(1f, -1f);
         plateOutline.useGraphicAlpha = true;
@@ -875,15 +532,14 @@ public static class ApplyTreadShredVisualRefresh
         if (controller == null)
             controller = canvas.gameObject.AddComponent<TreadShredBaseConfirmation>();
 
-        var dialog = EnsureImage(canvas, "BaseExitConfirm");
+        var dialog = TreadShredEditorUi.EnsureImage(canvas, "BaseExitConfirm");
         var dialogRect = dialog.GetComponent<RectTransform>();
-        SetStretchRect(dialogRect, Vector2.zero, Vector2.one);
+        TreadShredEditorUi.SetStretchRect(dialogRect, Vector2.zero, Vector2.one);
         dialog.transform.SetAsLastSibling();
-        var scrim = dialog.GetComponent<Image>();
-        scrim.color = new Color(0.005f, 0.012f, 0.020f, 0.88f);
-        scrim.raycastTarget = true;
+        dialog.color = new Color(0.005f, 0.012f, 0.020f, 0.88f);
+        dialog.raycastTarget = true;
 
-        var card = EnsureImage(dialog.transform, "CommandCard");
+        var card = TreadShredEditorUi.EnsureImage(dialog.transform, "CommandCard");
         var cardRect = card.GetComponent<RectTransform>();
         cardRect.anchorMin = cardRect.anchorMax = new Vector2(0.5f, 0.53f);
         cardRect.pivot = new Vector2(0.5f, 0.5f);
@@ -891,10 +547,9 @@ public static class ApplyTreadShredVisualRefresh
         cardRect.sizeDelta = new Vector2(760f, 330f);
         cardRect.localRotation = Quaternion.identity;
         cardRect.localScale = Vector3.one;
-        var cardImage = card.GetComponent<Image>();
-        cardImage.color = new Color(0.015f, 0.035f, 0.055f, 0.98f);
-        cardImage.raycastTarget = true;
-        var cardOutline = card.GetComponent<Outline>() ?? card.AddComponent<Outline>();
+        card.color = new Color(0.015f, 0.035f, 0.055f, 0.98f);
+        card.raycastTarget = true;
+        var cardOutline = card.GetComponent<Outline>() ?? card.gameObject.AddComponent<Outline>();
         cardOutline.effectColor = new Color(0.95f, 0.42f, 0.10f, 0.92f);
         cardOutline.effectDistance = new Vector2(3f, -3f);
         cardOutline.useGraphicAlpha = true;
@@ -918,15 +573,15 @@ public static class ApplyTreadShredVisualRefresh
         var cancel = EnsureDialogButton(card.transform, "HoldPosition", redeployIcon, "HOLD POSITION", commandFont,
             new Vector2(0.71f, 0.25f));
 
-        controller.dialogRoot = dialog;
+        controller.dialogRoot = dialog.gameObject;
         ReplaceButtonListener(FindByPath(canvas, "PanelVictoryFailure/ButtonMenu"), controller.RequestReturnToBase);
         ReplaceButtonListener(FindByPath(canvas, "PanelPause/ButtonMenu (1)"), controller.RequestReturnToBase);
         ReplaceButtonListener(confirm, controller.ConfirmReturnToBase);
         ReplaceButtonListener(cancel, controller.CancelReturnToBase);
 
-        dialog.SetActive(false);
+        dialog.gameObject.SetActive(false);
         EditorUtility.SetDirty(controller);
-        EditorUtility.SetDirty(dialog);
+        EditorUtility.SetDirty(dialog.gameObject);
     }
 
     private static Button EnsureDialogButton(Transform parent, string name, Sprite icon, string label, Font commandFont, Vector2 anchor)
@@ -960,8 +615,8 @@ public static class ApplyTreadShredVisualRefresh
         outline.effectDistance = new Vector2(2f, -2f);
         outline.useGraphicAlpha = true;
 
-        var iconObject = EnsureImage(buttonObject.transform, "Icon");
-        var iconRect = iconObject.GetComponent<RectTransform>();
+        var iconImage = TreadShredEditorUi.EnsureImage(buttonObject.transform, "Icon");
+        var iconRect = iconImage.GetComponent<RectTransform>();
         iconRect.anchorMin = new Vector2(0.5f, 0.55f);
         iconRect.anchorMax = new Vector2(0.5f, 0.55f);
         iconRect.pivot = new Vector2(0.5f, 0.5f);
@@ -969,7 +624,6 @@ public static class ApplyTreadShredVisualRefresh
         iconRect.sizeDelta = new Vector2(62f, 62f);
         iconRect.localRotation = Quaternion.identity;
         iconRect.localScale = Vector3.one;
-        var iconImage = iconObject.GetComponent<Image>();
         iconImage.sprite = icon;
         iconImage.type = Image.Type.Simple;
         iconImage.preserveAspect = true;
@@ -993,7 +647,7 @@ public static class ApplyTreadShredVisualRefresh
             return;
 
         var rect = text.GetComponent<RectTransform>();
-        SetStretchRect(rect, anchorMin, anchorMax);
+        TreadShredEditorUi.SetStretchRect(rect, anchorMin, anchorMax);
         text.text = value;
         text.font = font;
         text.fontSize = fontSize;
@@ -1030,17 +684,6 @@ public static class ApplyTreadShredVisualRefresh
         EditorUtility.SetDirty(button);
     }
 
-    private static GameObject EnsureImage(Transform parent, string name)
-    {
-        var existing = parent.Find(name);
-        if (existing != null)
-            return existing.gameObject;
-
-        var gameObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        gameObject.transform.SetParent(parent, false);
-        return gameObject;
-    }
-
     private static Text EnsureText(Transform parent, string name)
     {
         var existing = parent.Find(name);
@@ -1054,23 +697,11 @@ public static class ApplyTreadShredVisualRefresh
 
     private static void ConfigureStripAccent(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Color color)
     {
-        var accent = EnsureImage(parent, name);
-        var rect = accent.GetComponent<RectTransform>();
-        SetStretchRect(rect, anchorMin, anchorMax);
-        var image = accent.GetComponent<Image>();
+        var image = TreadShredEditorUi.EnsureImage(parent, name);
+        var rect = image.GetComponent<RectTransform>();
+        TreadShredEditorUi.SetStretchRect(rect, anchorMin, anchorMax);
         image.color = color;
         image.raycastTarget = false;
-    }
-
-    private static void SetStretchRect(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax)
-    {
-        rect.anchorMin = anchorMin;
-        rect.anchorMax = anchorMax;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        rect.localRotation = Quaternion.identity;
-        rect.localScale = Vector3.one;
-        EditorUtility.SetDirty(rect);
     }
 
     private static Transform FindByPath(Transform root, string path)
