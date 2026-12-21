@@ -24,11 +24,6 @@ public class Camerafllow : MonoBehaviour
     private const float VelocitySmoothRate = 4f;
 
     public Transform target;
-    public float zdistance;
-    public float ydistance;
-
-    public float speed;
-    public float speedrotate;
 
     private bool isFixedCamera;
     private bool initialized;

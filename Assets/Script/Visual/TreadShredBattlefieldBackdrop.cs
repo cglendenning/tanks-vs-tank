@@ -15,12 +15,13 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private const float BaseSkyDomeRadius = 340f;
     private const float MinimumFarClip = 380f;
     private const int TerrainSectors = 72;
-    private const int OuterTextureSize = 512;
+    private const int OuterTextureSize = 256;
     private const int SurfaceTextureSize = 128;
     private const int SmokePlumeCount = 6;
     private const int WispsPerPlume = 5;
     private const int HorizonFlashCount = 6;
     private const int BurningSiteCount = 3;
+    private const float DistantMpbInterval = 1f / 30f;
 
     private static readonly float[] InnerExtraDistances =
     {
@@ -45,7 +46,22 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private static readonly int GlowIntensityId = Shader.PropertyToID("_GlowIntensity");
 
     private static bool hooked;
+    private static bool quitHookRegistered;
     private static TreadShredBattlefieldBackdrop activeInstance;
+
+    private static Mesh cachedWatchtowerMesh;
+    private static Mesh cachedBunkerMesh;
+    private static Mesh cachedRuinMesh;
+    private static Mesh cachedHedgehogMesh;
+    private static Mesh cachedRockMesh;
+    private static Mesh cachedHulkMesh;
+
+    private static Texture2D cachedConcreteTex;
+    private static Texture2D cachedSteelTex;
+    private static Texture2D cachedRockTex;
+    private static Texture2D cachedSmokeTex;
+    private static Texture2D cachedGlowTex;
+    private static Texture2D cachedFlameTex;
 
     private readonly List<Mesh> createdMeshes = new List<Mesh>();
     private readonly List<Material> createdMaterials = new List<Material>();
@@ -57,8 +73,13 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private Camera cachedCamera;
     private Material innerTerrainMaterial;
     private Renderer arenaFloorRenderer;
+    private Material lastSyncedFloorMaterial;
+    private Texture lastSyncedFloorTexture;
+    private string expectedFloorTextureName;
+    private int floorSyncAttempts;
     private bool floorMaterialSynced;
     private int currentGround;
+    private float distantMpbAccumulator;
     private SmokeWisp[] smokeWisps;
     private HorizonFlash[] horizonFlashes;
     private BurningSite[] burningSites;
@@ -326,8 +347,54 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private static void ResetStatics()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        Application.quitting -= DisposeSharedAssets;
         hooked = false;
+        quitHookRegistered = false;
         activeInstance = null;
+        cachedWatchtowerMesh = null;
+        cachedBunkerMesh = null;
+        cachedRuinMesh = null;
+        cachedHedgehogMesh = null;
+        cachedRockMesh = null;
+        cachedHulkMesh = null;
+        cachedConcreteTex = null;
+        cachedSteelTex = null;
+        cachedRockTex = null;
+        cachedSmokeTex = null;
+        cachedGlowTex = null;
+        cachedFlameTex = null;
+    }
+
+    private static void RegisterQuitHook()
+    {
+        if (quitHookRegistered)
+            return;
+        quitHookRegistered = true;
+        Application.quitting += DisposeSharedAssets;
+    }
+
+    private static void DisposeSharedAssets()
+    {
+        DestroyStatic(ref cachedWatchtowerMesh);
+        DestroyStatic(ref cachedBunkerMesh);
+        DestroyStatic(ref cachedRuinMesh);
+        DestroyStatic(ref cachedHedgehogMesh);
+        DestroyStatic(ref cachedRockMesh);
+        DestroyStatic(ref cachedHulkMesh);
+        DestroyStatic(ref cachedConcreteTex);
+        DestroyStatic(ref cachedSteelTex);
+        DestroyStatic(ref cachedRockTex);
+        DestroyStatic(ref cachedSmokeTex);
+        DestroyStatic(ref cachedGlowTex);
+        DestroyStatic(ref cachedFlameTex);
+    }
+
+    private static void DestroyStatic<T>(ref T asset) where T : Object
+    {
+        if (asset == null)
+            return;
+        Destroy(asset);
+        asset = null;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -375,6 +442,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         runtimeBlock = new MaterialPropertyBlock();
 
         currentGround = GroundRules.GroundFor(mission);
+        expectedFloorTextureName = "ground-" + currentGround;
         biome = BiomeForGround(currentGround);
         rngState = (uint)(mission * 7919 + currentGround * 104729 + 31337);
         terrainPhaseA = NextRange(0f, Mathf.PI * 2f);
@@ -388,27 +456,23 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         BuildLandmarks();
         BuildAtmosphereFX();
         SyncSkyDome();
-        UpdateAtmosphere(0f);
+        UpdateAtmosphereAndBillboards(0f, forceMpb: true);
     }
 
     private void Start()
     {
         SyncInnerTerrainMaterialWithFloor();
-    }
-
-    private void Update()
-    {
-        if (!floorMaterialSynced)
-            SyncInnerTerrainMaterialWithFloor();
-        var dt = Time.deltaTime;
-        if (dt > 0f)
-            UpdateAtmosphere(dt);
+        TreadShredExplosions.Prewarm();
+        TreadShredImpact.Prewarm();
+        TreadShredWreck.Prewarm();
     }
 
     private void LateUpdate()
     {
+        if (!floorMaterialSynced)
+            SyncInnerTerrainMaterialWithFloor();
         SyncSkyDome();
-        OrientBillboards();
+        UpdateAtmosphereAndBillboards(Time.deltaTime, forceMpb: false);
     }
 
     private void OnDestroy()
@@ -568,20 +632,21 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private void BuildSkyDome()
     {
-        var shader = Shader.Find(SkyShaderName) ?? Resources.Load<Shader>(SkyShaderResource);
+        var shader = TreadShredShaders.Load(SkyShaderName, SkyShaderResource);
         if (shader == null)
             return;
 
         var mesh = BuildSkyDomeMesh(skyDomeRadius, 28, 14);
         createdMeshes.Add(mesh);
 
+        var sunDir = new Vector3(0.26f, 0.10f, 0.96f).normalized;
         var mat = new Material(shader);
         mat.SetColor(HorizonColorId, biome.HorizonColor);
         mat.SetColor(ZenithColorId, biome.ZenithColor);
         mat.SetColor(GlowColorId, biome.GlowColor);
         mat.SetColor(GroundColorId, biome.MidTerrain * 0.65f);
         mat.SetColor(SmokeTintId, biome.SmokeTint);
-        mat.SetVector(SunDirId, new Vector4(0.26f, 0.10f, 0.96f, 0f));
+        mat.SetVector(SunDirId, new Vector4(sunDir.x, sunDir.y, sunDir.z, 0f));
         mat.SetFloat(CloudSpeedId, 0.022f);
         mat.SetFloat(GlowIntensityId, biome.GlowIntensity);
         createdMaterials.Add(mat);
@@ -659,25 +724,34 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             floorMaterialSynced = true;
             return;
         }
+        floorSyncAttempts++;
         var floorMat = arenaFloorRenderer.sharedMaterial;
         if (floorMat == null)
-            return;
-
-        var expectedName = "ground-" + currentGround;
-        if (floorMat.mainTexture != null)
         {
-            innerTerrainMaterial.mainTexture = floorMat.mainTexture;
-            if (floorMat.mainTexture.name == expectedName)
+            if (floorSyncAttempts >= 3)
                 floorMaterialSynced = true;
+            return;
         }
-        if (floorMat.HasProperty(ColorId) && innerTerrainMaterial.HasProperty(ColorId))
-            innerTerrainMaterial.SetColor(ColorId, floorMat.GetColor(ColorId));
-        if (floorMat.HasProperty(GlossinessId) && innerTerrainMaterial.HasProperty(GlossinessId))
-            innerTerrainMaterial.SetFloat(GlossinessId, floorMat.GetFloat(GlossinessId));
-        if (floorMat.HasProperty(MetallicId) && innerTerrainMaterial.HasProperty(MetallicId))
-            innerTerrainMaterial.SetFloat(MetallicId, floorMat.GetFloat(MetallicId));
-        innerTerrainMaterial.mainTextureScale = Vector2.one;
-        innerTerrainMaterial.mainTextureOffset = Vector2.zero;
+
+        var floorTex = floorMat.mainTexture;
+        if (floorMat != lastSyncedFloorMaterial || floorTex != lastSyncedFloorTexture)
+        {
+            lastSyncedFloorMaterial = floorMat;
+            lastSyncedFloorTexture = floorTex;
+            if (floorTex != null)
+                innerTerrainMaterial.mainTexture = floorTex;
+            if (floorMat.HasProperty(ColorId) && innerTerrainMaterial.HasProperty(ColorId))
+                innerTerrainMaterial.SetColor(ColorId, floorMat.GetColor(ColorId));
+            if (floorMat.HasProperty(GlossinessId) && innerTerrainMaterial.HasProperty(GlossinessId))
+                innerTerrainMaterial.SetFloat(GlossinessId, floorMat.GetFloat(GlossinessId));
+            if (floorMat.HasProperty(MetallicId) && innerTerrainMaterial.HasProperty(MetallicId))
+                innerTerrainMaterial.SetFloat(MetallicId, floorMat.GetFloat(MetallicId));
+            innerTerrainMaterial.mainTextureScale = Vector2.one;
+            innerTerrainMaterial.mainTextureOffset = Vector2.zero;
+        }
+
+        if ((floorTex != null && floorTex.name == expectedFloorTextureName) || floorSyncAttempts >= 3)
+            floorMaterialSynced = true;
     }
 
     private Mesh BuildInnerTerrainMesh()
@@ -783,6 +857,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         };
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
         return mesh;
     }
 
@@ -843,6 +918,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         };
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
         return mesh;
     }
 
@@ -1003,50 +1079,73 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         return tex;
     }
 
+    private static void EnsureSharedLandmarkAssets()
+    {
+        RegisterQuitHook();
+        if (cachedWatchtowerMesh == null)
+            cachedWatchtowerMesh = BuildWatchtowerMesh();
+        if (cachedBunkerMesh == null)
+            cachedBunkerMesh = BuildBunkerMesh();
+        if (cachedRuinMesh == null)
+            cachedRuinMesh = BuildRuinTowerMesh();
+        if (cachedHedgehogMesh == null)
+            cachedHedgehogMesh = BuildHedgehogMesh();
+        if (cachedRockMesh == null)
+            cachedRockMesh = BuildRockCragMesh();
+        if (cachedHulkMesh == null)
+            cachedHulkMesh = BuildTankHulkMesh();
+        if (cachedConcreteTex == null)
+            cachedConcreteTex = BuildSurfaceGrainTexture(0);
+        if (cachedSteelTex == null)
+            cachedSteelTex = BuildSurfaceGrainTexture(1);
+        if (cachedRockTex == null)
+            cachedRockTex = BuildSurfaceGrainTexture(2);
+    }
+
+    private static void EnsureSharedAtmosphereTextures()
+    {
+        RegisterQuitHook();
+        if (cachedSmokeTex == null)
+            cachedSmokeTex = BuildSoftSmokeTexture();
+        if (cachedGlowTex == null)
+            cachedGlowTex = BuildRadialGlowTexture();
+        if (cachedFlameTex == null)
+            cachedFlameTex = BuildFlameTongueTexture();
+    }
+
     private void BuildLandmarks()
     {
-        var watchtowerMesh = BuildWatchtowerMesh();
-        var bunkerMesh = BuildBunkerMesh();
-        var ruinMesh = BuildRuinTowerMesh();
-        var hedgehogMesh = BuildHedgehogMesh();
-        var rockMesh = BuildRockCragMesh();
-        var hulkMesh = BuildTankHulkMesh();
+        EnsureSharedLandmarkAssets();
 
-        createdMeshes.Add(watchtowerMesh);
-        createdMeshes.Add(bunkerMesh);
-        createdMeshes.Add(ruinMesh);
-        createdMeshes.Add(hedgehogMesh);
-        createdMeshes.Add(rockMesh);
-        createdMeshes.Add(hulkMesh);
-
-        var concreteTex = BuildSurfaceGrainTexture(0);
-        var steelTex = BuildSurfaceGrainTexture(1);
-        var rockTex = BuildSurfaceGrainTexture(2);
-        createdTextures.Add(concreteTex);
-        createdTextures.Add(steelTex);
-        createdTextures.Add(rockTex);
-
-        var concreteMat = CreateLitMaterial(biome.ConcreteColor, 0.02f, 0.22f, concreteTex);
-        var steelMat = CreateLitMaterial(biome.SteelColor, 0.16f, 0.38f, steelTex);
-        var rockMat = CreateLitMaterial(biome.RockColor, 0.01f, 0.16f, rockTex);
-        var hulkMat = CreateLitMaterial(biome.HulkColor, 0.14f, 0.32f, steelTex);
+        var concreteMat = CreateLitMaterial(biome.ConcreteColor, 0.02f, 0.22f, cachedConcreteTex);
+        var steelMat = CreateLitMaterial(biome.SteelColor, 0.16f, 0.38f, cachedSteelTex);
+        var rockMat = CreateLitMaterial(biome.RockColor, 0.01f, 0.16f, cachedRockTex);
+        var hulkMat = CreateLitMaterial(biome.HulkColor, 0.14f, 0.32f, cachedSteelTex);
 
         var placedPositions = new List<Vector2>(112);
+        var concreteCombines = new List<CombineInstance>(24);
+        var steelCombines = new List<CombineInstance>(24);
+        var rockCombines = new List<CombineInstance>(32);
+        var hulkCombines = new List<CombineInstance>(10);
         burningAnchors.Clear();
 
-        PlaceLandmarkGroup("BackdropTankTrap", hedgehogMesh, steelMat, biome.SteelColor, 22, 4.5f, 20f, 0.92f, 1.32f, 3.2f, 0.10f, true, false, placedPositions);
-        PlaceLandmarkGroup("BackdropBunker", bunkerMesh, concreteMat, biome.ConcreteColor, 8, 9f, 36f, 0.95f, 1.42f, 7.5f, 0.22f, false, false, placedPositions);
-        PlaceLandmarkGroup("BackdropArmorHulk", hulkMesh, hulkMat, biome.HulkColor, 8, 10f, 44f, 0.92f, 1.18f, 8.5f, 0.15f, false, true, placedPositions);
-        PlaceLandmarkGroup("BackdropWatchtower", watchtowerMesh, concreteMat, biome.ConcreteColor, 6, 16f, 60f, 0.95f, 1.38f, 12f, 0.30f, false, false, placedPositions);
-        PlaceLandmarkGroup("BackdropRuinTower", ruinMesh, concreteMat, Color.Lerp(biome.ConcreteColor, biome.SteelColor, 0.25f), 8, 20f, 74f, 0.92f, 1.52f, 11f, 0.30f, false, false, placedPositions);
-        PlaceLandmarkGroup("BackdropRockCrag", rockMesh, rockMat, biome.RockColor, 30, 8f, 122f, 1.1f, 3.4f, 6.2f, 0.42f, false, false, placedPositions);
+        PlaceLandmarkGroup("BackdropTankTrap", cachedHedgehogMesh, steelCombines, 22, 4.5f, 20f, 0.92f, 1.32f, 3.2f, 0.10f, true, false, placedPositions);
+        PlaceLandmarkGroup("BackdropBunker", cachedBunkerMesh, concreteCombines, 8, 9f, 36f, 0.95f, 1.42f, 7.5f, 0.22f, false, false, placedPositions);
+        PlaceLandmarkGroup("BackdropArmorHulk", cachedHulkMesh, hulkCombines, 8, 10f, 44f, 0.92f, 1.18f, 8.5f, 0.15f, false, true, placedPositions);
+        PlaceLandmarkGroup("BackdropWatchtower", cachedWatchtowerMesh, concreteCombines, 6, 16f, 60f, 0.95f, 1.38f, 12f, 0.30f, false, false, placedPositions);
+        PlaceLandmarkGroup("BackdropRuinTower", cachedRuinMesh, concreteCombines, 8, 20f, 74f, 0.92f, 1.52f, 11f, 0.30f, false, false, placedPositions);
+        PlaceLandmarkGroup("BackdropRockCrag", cachedRockMesh, rockCombines, 30, 8f, 122f, 1.1f, 3.4f, 6.2f, 0.42f, false, false, placedPositions);
+
+        BuildCombinedLandmarkMesh("BackdropLandmarksSteel", "BackdropLandmarksSteelMesh", steelCombines, steelMat);
+        BuildCombinedLandmarkMesh("BackdropLandmarksConcrete", "BackdropLandmarksConcreteMesh", concreteCombines, concreteMat);
+        BuildCombinedLandmarkMesh("BackdropLandmarksHulk", "BackdropLandmarksHulkMesh", hulkCombines, hulkMat);
+        BuildCombinedLandmarkMesh("BackdropLandmarksRock", "BackdropLandmarksRockMesh", rockCombines, rockMat);
     }
 
     private void PlaceLandmarkGroup(
         string objectName,
         Mesh sharedMesh,
-        Material sharedMaterial,
-        Color baseColor,
+        List<CombineInstance> targetCombines,
         int targetCount,
         float minOutward,
         float maxOutward,
@@ -1081,14 +1180,11 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             var tiltX = objectName == "BackdropArmorHulk" ? NextRange(-10f, 10f) : NextRange(-4f, 4f);
             var tiltZ = objectName == "BackdropArmorHulk" ? NextRange(-10f, 10f) : NextRange(-4f, 4f);
 
-            var shade = NextRange(0.90f, 1.14f);
-            var tint = new Color(
-                Mathf.Clamp01(baseColor.r * shade),
-                Mathf.Clamp01(baseColor.g * shade),
-                Mathf.Clamp01(baseColor.b * shade),
-                1f);
-
-            SpawnLandmarkInstance(objectName, sharedMesh, sharedMaterial, worldPos, Quaternion.Euler(tiltX, yaw, tiltZ), scale, tint);
+            targetCombines.Add(new CombineInstance
+            {
+                mesh = sharedMesh,
+                transform = Matrix4x4.TRS(worldPos, Quaternion.Euler(tiltX, yaw, tiltZ), Vector3.one * scale)
+            });
             placedPositions.Add(flat);
             placed++;
 
@@ -1103,14 +1199,14 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 if (!IsInSouthCameraCorridor(neighborPos.x, neighborPos.z) && HasClearance(neighborFlat, minSpacingSq * 0.45f, placedPositions))
                 {
                     var nScale = NextRange(minScale, maxScale);
-                    SpawnLandmarkInstance(
-                        objectName,
-                        sharedMesh,
-                        sharedMaterial,
-                        new Vector3(neighborPos.x, neighborPos.y - sinkDepth * nScale, neighborPos.z),
-                        Quaternion.Euler(NextRange(-5f, 5f), NextRange(0f, 360f), NextRange(-5f, 5f)),
-                        nScale,
-                        tint);
+                    targetCombines.Add(new CombineInstance
+                    {
+                        mesh = sharedMesh,
+                        transform = Matrix4x4.TRS(
+                            new Vector3(neighborPos.x, neighborPos.y - sinkDepth * nScale, neighborPos.z),
+                            Quaternion.Euler(NextRange(-5f, 5f), NextRange(0f, 360f), NextRange(-5f, 5f)),
+                            Vector3.one * nScale)
+                    });
                     placedPositions.Add(neighborFlat);
                     placed++;
                 }
@@ -1118,16 +1214,16 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         }
     }
 
-    private void SpawnLandmarkInstance(string objectName, Mesh mesh, Material material, Vector3 position, Quaternion rotation, float scale, Color tint)
+    private void BuildCombinedLandmarkMesh(string objectName, string meshName, List<CombineInstance> combines, Material material)
     {
-        var obj = CreateMeshObject(objectName, mesh, material, true);
-        obj.transform.position = position;
-        obj.transform.rotation = rotation;
-        obj.transform.localScale = Vector3.one * scale;
-        var renderer = obj.GetComponent<MeshRenderer>();
-        runtimeBlock.Clear();
-        runtimeBlock.SetColor(ColorId, tint);
-        renderer.SetPropertyBlock(runtimeBlock);
+        if (combines.Count == 0)
+            return;
+        var combined = new Mesh { name = meshName };
+        combined.CombineMeshes(combines.ToArray(), true, true);
+        combined.RecalculateBounds();
+        combined.UploadMeshData(true);
+        createdMeshes.Add(combined);
+        CreateMeshObject(objectName, combined, material, true);
     }
 
     private float SampleVistaAngle()
@@ -1154,24 +1250,17 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private void BuildAtmosphereFX()
     {
-        var decalShader = Shader.Find(DecalShaderName) ?? Resources.Load<Shader>(DecalShaderResource);
+        var decalShader = TreadShredShaders.Load(DecalShaderName, DecalShaderResource);
         if (decalShader == null)
             return;
 
-        var quadMesh = BuildQuadMesh();
-        createdMeshes.Add(quadMesh);
-
-        var smokeTex = BuildSoftSmokeTexture();
-        var glowTex = BuildRadialGlowTexture();
-        var flameTex = BuildFlameTongueTexture();
-        createdTextures.Add(smokeTex);
-        createdTextures.Add(glowTex);
-        createdTextures.Add(flameTex);
+        var quadMesh = TreadShredPrimitives.UnitQuad();
+        EnsureSharedAtmosphereTextures();
 
         var smokeMat = new Material(decalShader)
         {
             name = "BackdropSmokeMat",
-            mainTexture = smokeTex,
+            mainTexture = cachedSmokeTex,
             color = Color.white,
             enableInstancing = true
         };
@@ -1180,7 +1269,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var glowMat = new Material(decalShader)
         {
             name = "BackdropHorizonGlowMat",
-            mainTexture = glowTex,
+            mainTexture = cachedGlowTex,
             color = Color.white,
             enableInstancing = true
         };
@@ -1189,7 +1278,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var flameMat = new Material(decalShader)
         {
             name = "BackdropFlameMat",
-            mainTexture = flameTex,
+            mainTexture = cachedFlameTex,
             color = Color.white,
             enableInstancing = true
         };
@@ -1304,8 +1393,17 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         }
     }
 
-    private void UpdateAtmosphere(float dt)
+    private void UpdateAtmosphereAndBillboards(float dt, bool forceMpb)
     {
+        var cam = ActiveCamera();
+        var hasCam = cam != null;
+        var camRot = hasCam ? cam.transform.rotation : Quaternion.identity;
+
+        distantMpbAccumulator += dt;
+        var updateDistantMpb = forceMpb || distantMpbAccumulator >= DistantMpbInterval;
+        if (updateDistantMpb)
+            distantMpbAccumulator = dt > 0f ? distantMpbAccumulator % DistantMpbInterval : 0f;
+
         if (burningSites != null)
         {
             for (var i = 0; i < burningSites.Length; i++)
@@ -1316,10 +1414,15 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
                 var flicker = 0.84f + 0.16f * Mathf.Sin(b.Phase * 1.37f) + 0.10f * Mathf.Sin(b.Phase * 3.11f);
                 var sway = Mathf.Sin(b.Phase * 1.15f) * 0.25f;
+                var lean = Mathf.Sin(b.Phase * 1.45f) * 8f;
 
                 var outerW = b.FlameScale * (0.90f + 0.14f * flicker);
                 var outerH = b.FlameScale * (1.28f + 0.24f * flicker);
-                b.OuterFlame.position = b.BasePosition + new Vector3(sway, outerH * 0.44f + 0.4f, 0f);
+                var outerPos = b.BasePosition + new Vector3(sway, outerH * 0.44f + 0.4f, 0f);
+                if (hasCam)
+                    b.OuterFlame.SetPositionAndRotation(outerPos, camRot * Quaternion.Euler(0f, 0f, lean));
+                else
+                    b.OuterFlame.position = outerPos;
                 b.OuterFlame.localScale = new Vector3(outerW, outerH, 1f);
                 runtimeBlock.Clear();
                 runtimeBlock.SetColor(ColorId, new Color(1f, 0.36f + 0.10f * flicker, 0.06f, 0.78f));
@@ -1327,7 +1430,11 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
                 var innerW = outerW * 0.56f;
                 var innerH = outerH * 0.68f;
-                b.InnerFlame.position = b.BasePosition + new Vector3(sway * 0.6f, innerH * 0.42f + 0.45f, 0f);
+                var innerPos = b.BasePosition + new Vector3(sway * 0.6f, innerH * 0.42f + 0.45f, 0f);
+                if (hasCam)
+                    b.InnerFlame.SetPositionAndRotation(innerPos, camRot * Quaternion.Euler(0f, 0f, -lean * 0.7f));
+                else
+                    b.InnerFlame.position = innerPos;
                 b.InnerFlame.localScale = new Vector3(innerW, innerH, 1f);
                 runtimeBlock.Clear();
                 runtimeBlock.SetColor(ColorId, new Color(1f, 0.84f, 0.38f, 0.88f));
@@ -1353,20 +1460,27 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
                 var p = w.Phase;
                 var sway = Mathf.Sin(p * Mathf.PI * 2f * w.SwayFreq + w.RollAngle) * w.SwayAmp * p;
-                w.Transform.position = w.BasePosition
+                var pos = w.BasePosition
                     + Vector3.up * (w.RiseHeight * p)
                     + w.DriftVector * (p * p)
                     + new Vector3(sway, 0f, 0f);
 
+                if (hasCam)
+                    w.Transform.SetPositionAndRotation(pos, camRot * Quaternion.Euler(0f, 0f, w.RollAngle + p * 28f));
+                else
+                    w.Transform.position = pos;
+
                 var scale = Mathf.Lerp(w.BaseScale, w.EndScale, p);
                 w.Transform.localScale = new Vector3(scale, scale, 1f);
 
-                var alpha = Mathf.Sin(p * Mathf.PI) * w.PeakAlpha;
-                var col = w.BaseColor;
-                col.a = alpha;
-                runtimeBlock.Clear();
-                runtimeBlock.SetColor(ColorId, col);
-                w.Renderer.SetPropertyBlock(runtimeBlock);
+                if (updateDistantMpb)
+                {
+                    var col = w.BaseColor;
+                    col.a = Mathf.Sin(p * Mathf.PI) * w.PeakAlpha;
+                    runtimeBlock.Clear();
+                    runtimeBlock.SetColor(ColorId, col);
+                    w.Renderer.SetPropertyBlock(runtimeBlock);
+                }
             }
         }
 
@@ -1384,16 +1498,30 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 if (f.DoubleShot > 0.5f)
                     intensity = Mathf.Max(intensity, EvaluateFlashEnvelope(f.Timer - 0.32f) * 0.85f);
 
-                var ambientGlow = 0.07f + 0.03f * Mathf.Sin(f.Timer * 1.9f + i);
-                var alpha = Mathf.Clamp01(ambientGlow + intensity * f.PeakAlpha);
+                if (intensity <= 0.001f)
+                {
+                    if (f.Renderer.enabled)
+                        f.Renderer.enabled = false;
+                    continue;
+                }
+
+                var becameActive = !f.Renderer.enabled;
+                if (becameActive)
+                    f.Renderer.enabled = true;
+
+                if (hasCam)
+                    f.Transform.rotation = camRot;
                 var scale = f.BaseScale * (0.85f + intensity * 0.55f);
                 f.Transform.localScale = new Vector3(scale, scale * 0.72f, 1f);
 
-                var col = Color.Lerp(f.FlashColor, new Color(1f, 0.90f, 0.65f), intensity * 0.45f);
-                col.a = alpha;
-                runtimeBlock.Clear();
-                runtimeBlock.SetColor(ColorId, col);
-                f.Renderer.SetPropertyBlock(runtimeBlock);
+                if (updateDistantMpb || becameActive)
+                {
+                    var col = Color.Lerp(f.FlashColor, new Color(1f, 0.90f, 0.65f), intensity * 0.45f);
+                    col.a = Mathf.Clamp01(intensity * f.PeakAlpha);
+                    runtimeBlock.Clear();
+                    runtimeBlock.SetColor(ColorId, col);
+                    f.Renderer.SetPropertyBlock(runtimeBlock);
+                }
             }
         }
     }
@@ -1406,40 +1534,6 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             return elapsed / 0.08f;
         var decay = 1f - (elapsed - 0.08f) / 0.57f;
         return decay * decay;
-    }
-
-    private void OrientBillboards()
-    {
-        var cam = ActiveCamera();
-        if (cam == null)
-            return;
-        var camRot = cam.transform.rotation;
-
-        if (burningSites != null)
-        {
-            for (var i = 0; i < burningSites.Length; i++)
-            {
-                var b = burningSites[i];
-                var lean = Mathf.Sin(b.Phase * 1.45f) * 8f;
-                b.OuterFlame.rotation = camRot * Quaternion.Euler(0f, 0f, lean);
-                b.InnerFlame.rotation = camRot * Quaternion.Euler(0f, 0f, -lean * 0.7f);
-            }
-        }
-
-        if (smokeWisps != null)
-        {
-            for (var i = 0; i < smokeWisps.Length; i++)
-            {
-                var w = smokeWisps[i];
-                w.Transform.rotation = camRot * Quaternion.Euler(0f, 0f, w.RollAngle + w.Phase * 28f);
-            }
-        }
-
-        if (horizonFlashes != null)
-        {
-            for (var i = 0; i < horizonFlashes.Length; i++)
-                horizonFlashes[i].Transform.rotation = camRot;
-        }
     }
 
     private GameObject CreateMeshObject(string objectName, Mesh mesh, Material material, bool useProbes)
@@ -1459,7 +1553,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private Material CreateLitMaterial(Color color, float metallic, float glossiness, Texture2D mainTexture)
     {
-        var shader = Shader.Find("Standard") ?? Shader.Find("TreadShred/SparkUnlit") ?? Resources.Load<Shader>(SparkShaderResource);
+        var shader = TreadShredShaders.Load("Standard", null, "TreadShred/SparkUnlit") ?? Resources.Load<Shader>(SparkShaderResource);
         var mat = new Material(shader)
         {
             color = color,
@@ -1562,26 +1656,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             triangles = triangles
         };
         mesh.RecalculateBounds();
-        return mesh;
-    }
-
-    private static Mesh BuildQuadMesh()
-    {
-        var mesh = new Mesh
-        {
-            name = "BackdropBillboardQuad",
-            vertices = new[]
-            {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3( 0.5f, -0.5f, 0f),
-                new Vector3(-0.5f,  0.5f, 0f),
-                new Vector3( 0.5f,  0.5f, 0f)
-            },
-            normals = new[] { -Vector3.forward, -Vector3.forward, -Vector3.forward, -Vector3.forward },
-            uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) },
-            triangles = new[] { 0, 2, 1, 2, 3, 1 }
-        };
-        mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
         return mesh;
     }
 

@@ -239,7 +239,7 @@ public sealed class TreadShredPromotion : MonoBehaviour
                 texture.SetPixel(x, y, color);
             }
         }
-        texture.Apply();
+        texture.Apply(false, true);
         return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
     }
 }

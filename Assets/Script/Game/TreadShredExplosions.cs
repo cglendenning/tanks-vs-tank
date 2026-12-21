@@ -71,6 +71,8 @@ public static class TreadShredExplosions
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
+        SceneManager.sceneUnloaded -= OnSceneUnloaded;
+        Application.quitting -= DisposeSharedAssets;
         TankPool.Clear();
         MuzzlePool.Clear();
         ImpactPool.Clear();
@@ -90,6 +92,26 @@ public static class TreadShredExplosions
         alphaFireballMaterial = null;
         alphaSmokeMaterial = null;
         alphaDirtMaterial = null;
+    }
+
+    public static void Prewarm()
+    {
+        EnsureHost();
+        EnsureMaterials();
+        PrewarmPool(RigKind.Tank, 2);
+        PrewarmPool(RigKind.Muzzle, 2);
+        PrewarmPool(RigKind.Impact, 2);
+    }
+
+    private static void PrewarmPool(RigKind kind, int targetCount)
+    {
+        var pool = PoolFor(kind);
+        while (pool.Count < targetCount)
+        {
+            var rig = BuildRig(kind);
+            rig.Root.SetActive(false);
+            pool.Push(rig);
+        }
     }
 
     public static void PlayTankExplosion(Vector3 center, float size)
@@ -153,6 +175,11 @@ public static class TreadShredExplosions
             if (existing.Root != null)
                 return existing;
         }
+        return BuildRig(kind);
+    }
+
+    private static PooledRig BuildRig(RigKind kind)
+    {
         switch (kind)
         {
             case RigKind.Tank:
@@ -260,11 +287,12 @@ public static class TreadShredExplosions
     private static void EnsureMaterials()
     {
         if (cachedShader == null)
-            cachedShader = Shader.Find(ParticleShaderName)
-                ?? Resources.Load<Shader>("Shaders/TreadShredFireParticle")
-                ?? Shader.Find("Particles/Standard Unlit")
-                ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
-                ?? Shader.Find("Sprites/Default");
+            cachedShader = TreadShredShaders.Load(
+                ParticleShaderName,
+                "Shaders/TreadShredFireParticle",
+                "Particles/Standard Unlit",
+                "Legacy Shaders/Particles/Alpha Blended",
+                "Sprites/Default");
 
         if (flashTexture == null)
             flashTexture = GenerateFlashTexture();

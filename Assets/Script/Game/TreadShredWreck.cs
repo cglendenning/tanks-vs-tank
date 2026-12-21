@@ -1,6 +1,6 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public static class TreadShredWreck
 {
@@ -10,6 +10,10 @@ public static class TreadShredWreck
     private const int Sparks = 20;
     private const int SubdivisionDepth = 4;
     private const int MaxPooledSparks = 128;
+    private const int MaxPooledMarks = 32;
+    private const int MaxConcurrentFlashLights = 2;
+    private const float FlashPhaseDuration = 0.7f;
+    private const float BurnPhaseDuration = 2.2f;
     private const float PaintKept = 0.5f;
     private static readonly Color Charred = new Color(0.14f, 0.13f, 0.12f);
     private static readonly Color WhiteHot = new Color(1f, 0.78f, 0.45f) * 1.4f;
@@ -23,9 +27,111 @@ public static class TreadShredWreck
     private static readonly Dictionary<Mesh, (Mesh Mesh, Vector3 Centre)[]> Cut = new Dictionary<Mesh, (Mesh, Vector3)[]>();
     private static readonly List<TreadShredDebris> ActiveDebris = new List<TreadShredDebris>();
     private static readonly Stack<TreadShredDebris> SparkPool = new Stack<TreadShredDebris>();
+    private static readonly List<TreadShredMark> ActiveMarks = new List<TreadShredMark>();
+    private static readonly Stack<TreadShredMark> MarkPool = new Stack<TreadShredMark>();
+    private static readonly List<ActiveFlash> ActiveFlashes = new List<ActiveFlash>();
     private static WreckManager manager;
-    private static Mesh sparkMesh;
     private static Material sparkMaterial;
+    private static bool quitHookRegistered;
+
+    private struct ActiveFlash
+    {
+        public Light Light;
+        public Transform Transform;
+        public Vector3 Centre;
+        public float Size;
+        public float Elapsed;
+        public float CookSpike;
+        public float DesiredIntensity;
+        public int NextCookOff;
+        public bool BurnPhaseStarted;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        Application.quitting -= DisposeSharedAssets;
+        quitHookRegistered = false;
+        Cut.Clear();
+        ActiveDebris.Clear();
+        SparkPool.Clear();
+        ActiveMarks.Clear();
+        MarkPool.Clear();
+        ActiveFlashes.Clear();
+        manager = null;
+        sparkMaterial = null;
+        TreadShredDebris.ResetPropertyBlock();
+    }
+
+    private static void RegisterQuitHook()
+    {
+        if (quitHookRegistered)
+            return;
+        quitHookRegistered = true;
+        Application.quitting += DisposeSharedAssets;
+    }
+
+    private static void DisposeSharedAssets()
+    {
+        if (sparkMaterial != null)
+        {
+            Object.Destroy(sparkMaterial);
+            sparkMaterial = null;
+        }
+        foreach (var entry in Cut)
+        {
+            var source = entry.Key;
+            var fragments = entry.Value;
+            if (fragments == null)
+                continue;
+            for (var i = 0; i < fragments.Length; i++)
+            {
+                var mesh = fragments[i].Mesh;
+                if (mesh != null && mesh != source)
+                    Object.Destroy(mesh);
+            }
+        }
+        Cut.Clear();
+    }
+
+    public static void Prewarm()
+    {
+        EnsureManager();
+        TreadShredPrimitives.UnitCube();
+        SparkMaterial();
+        TreadShredDecal.Prewarm();
+
+        var movers = Object.FindObjectsByType<MoveEnemy>(FindObjectsSortMode.None);
+        for (var i = 0; i < movers.Length; i++)
+            PrewarmTank(movers[i].gameObject);
+
+        var reds = Object.FindObjectsByType<EnemyRed>(FindObjectsSortMode.None);
+        for (var i = 0; i < reds.Length; i++)
+            PrewarmTank(reds[i].gameObject);
+    }
+
+    private static void PrewarmTank(GameObject tank)
+    {
+        if (tank == null)
+            return;
+        var parts = TreadShredTankLook.ModelParts(tank);
+        if (parts.Count == 0)
+            return;
+        var hull = parts[0];
+        var hullSizeSq = hull.bounds.size.sqrMagnitude;
+        for (var i = 1; i < parts.Count; i++)
+        {
+            var sizeSq = parts[i].bounds.size.sqrMagnitude;
+            if (sizeSq > hullSizeSq)
+            {
+                hull = parts[i];
+                hullSizeSq = sizeSq;
+            }
+        }
+        var filter = hull.GetComponent<MeshFilter>();
+        if (filter != null && filter.sharedMesh != null)
+            Fragments(filter.sharedMesh);
+    }
 
     public static void Spawn(GameObject tank, GameObject explosion)
     {
@@ -81,7 +187,7 @@ public static class TreadShredWreck
         Mark("Tread Shred Blast Ring", TreadShredDecal.Ring, new Color(0.45f, 0.38f, 0.3f, 0.6f), whole.center, ground, size * 0.6f,
             size * 3.6f, grow: 0.45f, life: 0.45f, fadeFrom: 0.1f);
 
-        EnsureManager().StartCoroutine(Blast(whole.center, size, explosion));
+        StartBlast(whole.center, size);
     }
 
     internal static void RegisterDebris(TreadShredDebris debris)
@@ -104,6 +210,28 @@ public static class TreadShredWreck
         }
         spark.gameObject.SetActive(false);
         SparkPool.Push(spark);
+    }
+
+    internal static void RegisterMark(TreadShredMark mark)
+    {
+        if (mark == null || mark.Registered)
+            return;
+        EnsureManager();
+        mark.Registered = true;
+        ActiveMarks.Add(mark);
+    }
+
+    internal static void ReleaseMark(TreadShredMark mark)
+    {
+        if (mark == null)
+            return;
+        if (MarkPool.Count >= MaxPooledMarks)
+        {
+            Object.Destroy(mark.gameObject);
+            return;
+        }
+        mark.gameObject.SetActive(false);
+        MarkPool.Push(mark);
     }
 
     private static WreckManager EnsureManager()
@@ -175,7 +303,7 @@ public static class TreadShredWreck
 
     private static TreadShredDebris AcquireSpark(Vector3 position, Vector3 scale)
     {
-        var mesh = SparkMesh();
+        var mesh = TreadShredPrimitives.UnitCube();
         var material = SparkMaterial();
         while (SparkPool.Count > 0)
         {
@@ -197,58 +325,19 @@ public static class TreadShredWreck
         filter.sharedMesh = mesh;
         var renderer = spark.AddComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         var debris = spark.AddComponent<TreadShredDebris>();
         debris.InitPooledSpark(filter, renderer);
         return debris;
     }
 
-    private static Mesh SparkMesh()
-    {
-        if (sparkMesh != null)
-            return sparkMesh;
-        var h = 0.5f;
-        sparkMesh = new Mesh
-        {
-            name = "Cube",
-            vertices = new[]
-            {
-                new Vector3(-h, -h,  h), new Vector3( h, -h,  h), new Vector3( h,  h,  h), new Vector3(-h,  h,  h),
-                new Vector3( h, -h, -h), new Vector3(-h, -h, -h), new Vector3(-h,  h, -h), new Vector3( h,  h, -h),
-                new Vector3(-h,  h,  h), new Vector3( h,  h,  h), new Vector3( h,  h, -h), new Vector3(-h,  h, -h),
-                new Vector3(-h, -h, -h), new Vector3( h, -h, -h), new Vector3( h, -h,  h), new Vector3(-h, -h,  h),
-                new Vector3(-h, -h, -h), new Vector3(-h, -h,  h), new Vector3(-h,  h,  h), new Vector3(-h,  h, -h),
-                new Vector3( h, -h,  h), new Vector3( h, -h, -h), new Vector3( h,  h, -h), new Vector3( h,  h,  h)
-            },
-            normals = new[]
-            {
-                Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward,
-                Vector3.back, Vector3.back, Vector3.back, Vector3.back,
-                Vector3.up, Vector3.up, Vector3.up, Vector3.up,
-                Vector3.down, Vector3.down, Vector3.down, Vector3.down,
-                Vector3.left, Vector3.left, Vector3.left, Vector3.left,
-                Vector3.right, Vector3.right, Vector3.right, Vector3.right
-            },
-            triangles = new[]
-            {
-                 0,  1,  2,  0,  2,  3,
-                 4,  5,  6,  4,  6,  7,
-                 8,  9, 10,  8, 10, 11,
-                12, 13, 14, 12, 14, 15,
-                16, 17, 18, 16, 18, 19,
-                20, 21, 22, 20, 22, 23
-            }
-        };
-        sparkMesh.RecalculateBounds();
-        return sparkMesh;
-    }
-
     private static Material SparkMaterial()
     {
         if (sparkMaterial != null)
             return sparkMaterial;
-        var shader = Shader.Find("TreadShred/SparkUnlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+        RegisterQuitHook();
+        var shader = TreadShredShaders.Load("TreadShred/SparkUnlit", "Shaders/TreadShredSparkUnlit", "Sprites/Default", "Unlit/Color");
         sparkMaterial = new Material(shader) { color = Color.white, enableInstancing = true };
         return sparkMaterial;
     }
@@ -256,12 +345,40 @@ public static class TreadShredWreck
     private static void Mark(string name, Texture2D shape, Color color, Vector3 centre, float ground, float from, float to,
         float grow, float life, float fadeFrom)
     {
-        var mark = TreadShredDecal.Create(name, shape, color);
-        if (mark == null)
+        var material = TreadShredDecal.SharedMaterial(shape, name);
+        if (material == null)
             return;
-        mark.transform.position = new Vector3(centre.x, ground + 0.03f, centre.z);
-        mark.transform.rotation = Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
-        mark.AddComponent<TreadShredMark>().Play(color, from, to, grow, life, fadeFrom);
+        var mark = AcquireMark(name, material);
+        mark.transform.SetPositionAndRotation(
+            new Vector3(centre.x, ground + 0.03f, centre.z),
+            Quaternion.Euler(90f, Random.Range(0f, 360f), 0f));
+        mark.Play(color, from, to, grow, life, fadeFrom);
+    }
+
+    private static TreadShredMark AcquireMark(string name, Material material)
+    {
+        var mesh = TreadShredPrimitives.UnitQuad();
+        while (MarkPool.Count > 0)
+        {
+            var pooled = MarkPool.Pop();
+            if (pooled == null)
+                continue;
+            pooled.gameObject.name = name;
+            pooled.EnsureAssets(mesh, material);
+            pooled.gameObject.SetActive(true);
+            return pooled;
+        }
+
+        var quad = new GameObject(name);
+        var filter = quad.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        var renderer = quad.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        var mark = quad.AddComponent<TreadShredMark>();
+        mark.InitPooled(filter, renderer);
+        return mark;
     }
 
     private static TreadShredDebris Fly(GameObject piece, float ground, Vector3 velocity, Vector3 spin, float life, float delay = 0f)
@@ -277,6 +394,7 @@ public static class TreadShredWreck
     {
         if (Cut.TryGetValue(mesh, out var done) && done.Length > 0 && done[0].Mesh != null)
             return done;
+        RegisterQuitHook();
         if (!mesh.isReadable)
         {
             Debug.LogWarning("[Wreck] " + mesh.name + " is not readable; it flies as one piece.");
@@ -427,53 +545,140 @@ public static class TreadShredWreck
             for (var sub = 0; sub < subMeshCount; sub++)
                 fragment.SetTriangles(cell.Triangles[sub], sub);
             fragment.RecalculateBounds();
+            fragment.UploadMeshData(true);
             fragments[fragmentIndex++] = (fragment, centre);
         }
         return Cut[mesh] = fragments;
     }
 
-    private static IEnumerator Blast(Vector3 centre, float size, GameObject explosion)
+    private static void StartBlast(Vector3 centre, float size)
     {
         TreadShredExplosions.PlayTankExplosion(centre, size);
-        var light = new GameObject("Tread Shred Fire Flash").AddComponent<Light>();
+        EnsureManager();
+        var go = new GameObject("Tread Shred Fire Flash");
+        var light = go.AddComponent<Light>();
         light.type = LightType.Point;
         light.color = WhiteHotFlash;
         light.range = size * 5.5f;
-        light.transform.position = centre + Vector3.up * size;
+        light.intensity = 16f;
+        go.transform.position = centre + Vector3.up * size;
 
-        var next = 0;
-        var cookSpike = 0f;
-        var elapsed = 0f;
-        while (elapsed < 0.7f)
+        ActiveFlashes.Add(new ActiveFlash
         {
-            if (light == null)
-                yield break;
-            if (next < CookOffs.Length && elapsed >= CookOffs[next])
+            Light = light,
+            Transform = go.transform,
+            Centre = centre,
+            Size = size,
+            Elapsed = 0f,
+            CookSpike = 0f,
+            DesiredIntensity = 16f,
+            NextCookOff = 0,
+            BurnPhaseStarted = false
+        });
+        EnforceFlashLightCap();
+    }
+
+    private static void StepFlashes(float dt)
+    {
+        var count = ActiveFlashes.Count;
+        if (count == 0)
+            return;
+
+        var totalDuration = FlashPhaseDuration + BurnPhaseDuration;
+        for (var i = count - 1; i >= 0; i--)
+        {
+            var flash = ActiveFlashes[i];
+            if (flash.Light == null)
             {
-                cookSpike = 6.5f;
-                next++;
+                var last = ActiveFlashes.Count - 1;
+                ActiveFlashes[i] = ActiveFlashes[last];
+                ActiveFlashes.RemoveAt(last);
+                continue;
             }
-            light.color = Color.Lerp(WhiteHotFlash, Fire, Mathf.Clamp01(elapsed / 0.18f));
-            light.intensity = 16f * (1f - elapsed / 0.7f) + cookSpike;
-            cookSpike = Mathf.MoveTowards(cookSpike, 0f, Time.deltaTime * 42f);
-            elapsed += Time.deltaTime;
-            yield return null;
+
+            flash.Elapsed += dt;
+            if (flash.Elapsed < FlashPhaseDuration)
+            {
+                if (flash.NextCookOff < CookOffs.Length && flash.Elapsed >= CookOffs[flash.NextCookOff])
+                {
+                    flash.CookSpike = 6.5f;
+                    flash.NextCookOff++;
+                }
+                flash.Light.color = Color.Lerp(WhiteHotFlash, Fire, Mathf.Clamp01(flash.Elapsed / 0.18f));
+                flash.DesiredIntensity = 16f * (1f - flash.Elapsed / FlashPhaseDuration) + flash.CookSpike;
+                flash.Light.intensity = flash.DesiredIntensity;
+                flash.CookSpike = Mathf.MoveTowards(flash.CookSpike, 0f, dt * 42f);
+                ActiveFlashes[i] = flash;
+            }
+            else if (flash.Elapsed < totalDuration)
+            {
+                if (!flash.BurnPhaseStarted)
+                {
+                    flash.BurnPhaseStarted = true;
+                    flash.Light.color = Fire;
+                    flash.Light.range = flash.Size * 4.2f;
+                    flash.Transform.position = flash.Centre + Vector3.up * flash.Size * 0.5f;
+                }
+                var burn = flash.Elapsed - FlashPhaseDuration;
+                flash.DesiredIntensity = Random.Range(1.8f, 4.2f) * (1f - burn / BurnPhaseDuration);
+                flash.Light.intensity = flash.DesiredIntensity;
+                ActiveFlashes[i] = flash;
+            }
+            else
+            {
+                Object.Destroy(flash.Light.gameObject);
+                var last = ActiveFlashes.Count - 1;
+                ActiveFlashes[i] = ActiveFlashes[last];
+                ActiveFlashes.RemoveAt(last);
+            }
         }
 
-        if (light == null)
-            yield break;
-        light.color = Fire;
-        light.range = size * 4.2f;
-        light.transform.position = centre + Vector3.up * size * 0.5f;
-        for (var burn = 0f; burn < 2.2f; burn += Time.deltaTime)
+        EnforceFlashLightCap();
+    }
+
+    private static void EnforceFlashLightCap()
+    {
+        var count = ActiveFlashes.Count;
+        if (count == 0)
+            return;
+        if (count <= MaxConcurrentFlashLights)
         {
-            if (light == null)
-                yield break;
-            light.intensity = Random.Range(1.8f, 4.2f) * (1f - burn / 2.2f);
-            yield return null;
+            for (var i = 0; i < count; i++)
+            {
+                var light = ActiveFlashes[i].Light;
+                if (light != null && !light.enabled)
+                    light.enabled = true;
+            }
+            return;
         }
-        if (light != null)
-            Object.Destroy(light.gameObject);
+
+        var best0 = -1;
+        var best1 = -1;
+        var val0 = float.NegativeInfinity;
+        var val1 = float.NegativeInfinity;
+        for (var i = 0; i < count; i++)
+        {
+            var intensity = ActiveFlashes[i].DesiredIntensity;
+            if (intensity > val0)
+            {
+                val1 = val0;
+                best1 = best0;
+                val0 = intensity;
+                best0 = i;
+            }
+            else if (intensity > val1)
+            {
+                val1 = intensity;
+                best1 = i;
+            }
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var light = ActiveFlashes[i].Light;
+            if (light != null)
+                light.enabled = i == best0 || i == best1;
+        }
     }
 
     private readonly struct FragmentCell
@@ -494,11 +699,12 @@ public static class TreadShredWreck
     {
         private void Update()
         {
-            var count = ActiveDebris.Count;
-            if (count == 0)
-                return;
             var dt = Time.deltaTime;
-            for (var i = count - 1; i >= 0; i--)
+            if (dt <= 0f)
+                return;
+
+            var debrisCount = ActiveDebris.Count;
+            for (var i = debrisCount - 1; i >= 0; i--)
             {
                 var debris = ActiveDebris[i];
                 if (debris == null || !debris.Step(dt))
@@ -510,6 +716,22 @@ public static class TreadShredWreck
                     ActiveDebris.RemoveAt(last);
                 }
             }
+
+            var markCount = ActiveMarks.Count;
+            for (var i = markCount - 1; i >= 0; i--)
+            {
+                var mark = ActiveMarks[i];
+                if (mark == null || !mark.Step(dt))
+                {
+                    if (mark != null)
+                        mark.Registered = false;
+                    var last = ActiveMarks.Count - 1;
+                    ActiveMarks[i] = ActiveMarks[last];
+                    ActiveMarks.RemoveAt(last);
+                }
+            }
+
+            StepFlashes(dt);
         }
 
         private void OnDestroy()
@@ -524,6 +746,14 @@ public static class TreadShredWreck
                 }
                 ActiveDebris.Clear();
                 SparkPool.Clear();
+                for (var i = 0; i < ActiveMarks.Count; i++)
+                {
+                    if (ActiveMarks[i] != null)
+                        ActiveMarks[i].Registered = false;
+                }
+                ActiveMarks.Clear();
+                MarkPool.Clear();
+                ActiveFlashes.Clear();
             }
         }
     }
@@ -554,6 +784,7 @@ public sealed class TreadShredDebris : MonoBehaviour
     private bool alongFlight;
     private Vector3 scale;
     private Material[] cooling;
+    private bool[] hasEmission;
     private bool usePropertyBlock;
     private Color hotColor;
     private Color coldColor;
@@ -568,6 +799,11 @@ public sealed class TreadShredDebris : MonoBehaviour
     private float phase;
     private float nextEmber;
     private float size;
+
+    internal static void ResetPropertyBlock()
+    {
+        propertyBlock = null;
+    }
 
     internal void InitPooledSpark(MeshFilter filter, MeshRenderer renderer)
     {
@@ -609,8 +845,12 @@ public sealed class TreadShredDebris : MonoBehaviour
     public void Smolder(Color ownPaint, Color scorchedPaint, Color whiteHot, Color glow, float pieceSize)
     {
         cooling = drawn.materials;
+        hasEmission = new bool[cooling.Length];
         for (var i = 0; i < cooling.Length; i++)
+        {
             cooling[i].EnableKeyword("_EMISSION");
+            hasEmission[i] = cooling[i].HasProperty(EmissionColor);
+        }
         paint = ownPaint;
         hotColor = whiteHot;
         scorched = scorchedPaint;
@@ -706,8 +946,8 @@ public sealed class TreadShredDebris : MonoBehaviour
         for (var i = 0; i < cooling.Length; i++)
         {
             var material = cooling[i];
-            material.color = surface;
-            if (material.HasProperty(EmissionColor))
+            material.SetColor(ColorId, surface);
+            if (hasEmission[i])
                 material.SetColor(EmissionColor, heat);
         }
 
@@ -729,11 +969,16 @@ public sealed class TreadShredDebris : MonoBehaviour
                 Destroy(cooling[i]);
         }
         cooling = null;
+        hasEmission = null;
     }
 }
 
 public sealed class TreadShredMark : MonoBehaviour
 {
+    internal bool Registered;
+
+    private bool pooled;
+    private MeshFilter meshFilter;
     private float from;
     private float to;
     private float grow;
@@ -743,6 +988,21 @@ public sealed class TreadShredMark : MonoBehaviour
     private Renderer drawn;
     private Color baseColor;
 
+    internal void InitPooled(MeshFilter filter, MeshRenderer renderer)
+    {
+        pooled = true;
+        meshFilter = filter;
+        drawn = renderer;
+    }
+
+    internal void EnsureAssets(Mesh mesh, Material material)
+    {
+        if (meshFilter != null && meshFilter.sharedMesh != mesh)
+            meshFilter.sharedMesh = mesh;
+        if (drawn != null && drawn.sharedMaterial != material)
+            drawn.sharedMaterial = material;
+    }
+
     public void Play(Color color, float startSize, float endSize, float spread, float seconds, float fadeAfter)
     {
         baseColor = color;
@@ -751,22 +1011,36 @@ public sealed class TreadShredMark : MonoBehaviour
         grow = spread;
         life = seconds;
         fadeFrom = fadeAfter;
-        drawn = GetComponent<Renderer>();
+        age = 0f;
+        if (drawn == null)
+            drawn = GetComponent<Renderer>();
         transform.localScale = Vector3.one * from;
+        if (drawn != null)
+            TreadShredDecal.SetColor(drawn, color);
+        TreadShredWreck.RegisterMark(this);
     }
 
-    private void Update()
+    internal bool Step(float dt)
     {
-        age += Time.deltaTime;
+        age += dt;
         if (age >= life)
         {
-            Destroy(gameObject);
-            return;
+            if (pooled)
+                TreadShredWreck.ReleaseMark(this);
+            else
+                Destroy(gameObject);
+            return false;
         }
         var t = Mathf.Clamp01(age / grow);
         transform.localScale = Vector3.one * Mathf.Lerp(from, to, 1f - (1f - t) * (1f - t));
         var color = baseColor;
         color.a = age < fadeFrom ? baseColor.a : baseColor.a * (1f - (age - fadeFrom) / (life - fadeFrom));
         TreadShredDecal.SetColor(drawn, color);
+        return true;
+    }
+
+    private void OnDestroy()
+    {
+        Registered = false;
     }
 }

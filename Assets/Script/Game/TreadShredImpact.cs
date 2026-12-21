@@ -1,7 +1,7 @@
-using System.Collections;
 using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 [DefaultExecutionOrder(1000)]
@@ -18,11 +18,20 @@ public sealed class TreadShredImpact : MonoBehaviour
     private static readonly Color KillVignetteColor = new Color(1f, 0.52f, 0.08f, 0.36f);
 
     private static TreadShredImpact instance;
-    private static Mesh debrisMesh;
     private static Material debrisMaterial;
     private static MaterialPropertyBlock debrisPropertyBlock;
     private static Texture2D vignetteTexture;
     private static bool quitHookRegistered;
+    private static bool sceneHookRegistered;
+    private static bool missionOver;
+
+    private struct CalloutFade
+    {
+        public Text Line;
+        public float Elapsed;
+        public int StartFrame;
+        public bool Active;
+    }
 
     private float shakeUntil;
     private float shakeDuration;
@@ -39,21 +48,46 @@ public sealed class TreadShredImpact : MonoBehaviour
     private bool vignetteActive;
     private Text callout;
     private Text clearCallout;
-    private Coroutine calloutRoutine;
-    private Coroutine clearRoutine;
+    private CalloutFade killCalloutFade;
+    private CalloutFade clearCalloutFade;
     private bool frozen;
-    private readonly WaitForSecondsRealtime freezeWait = new WaitForSecondsRealtime(ImpactRules.KillFreezeFrame);
+    private float freezeRemaining;
+    private float preFreezeTimeScale;
+    private int freezeStartFrame;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        Application.quitting -= DisposeSharedAssets;
+        sceneHookRegistered = false;
+        quitHookRegistered = false;
         instance = null;
-        debrisMesh = null;
         debrisMaterial = null;
         debrisPropertyBlock = null;
         vignetteTexture = null;
-        quitHookRegistered = false;
         missionOver = false;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void ResetEachMission()
+    {
+        if (sceneHookRegistered)
+            return;
+        sceneHookRegistered = true;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        missionOver = false;
+    }
+
+    public static void Prewarm()
+    {
+        VignetteTexture();
+        TreadShredPrimitives.UnitCube();
+        DebrisMaterial();
     }
 
     private static TreadShredImpact Ensure()
@@ -90,7 +124,16 @@ public sealed class TreadShredImpact : MonoBehaviour
         if (!missionOver)
             impact.ShowCallout(ScoreRules.KillCallout(ScoreRules.KillValue(TreadShredProgress.Ensure().SelectedTier)));
         if (!impact.frozen)
-            impact.StartCoroutine(impact.FreezeFrame());
+            impact.StartFreezeFrame();
+    }
+
+    private void StartFreezeFrame()
+    {
+        frozen = true;
+        preFreezeTimeScale = Time.timeScale;
+        freezeRemaining = ImpactRules.KillFreezeFrame;
+        freezeStartFrame = Time.frameCount;
+        Time.timeScale = 0f;
     }
 
     private Vector3 BlastKickDirection(Vector3 blastPosition)
@@ -164,15 +207,19 @@ public sealed class TreadShredImpact : MonoBehaviour
         return vignetteImage;
     }
 
+    private static void RegisterQuitHook()
+    {
+        if (quitHookRegistered)
+            return;
+        quitHookRegistered = true;
+        Application.quitting += DisposeSharedAssets;
+    }
+
     private static Texture2D VignetteTexture()
     {
         if (vignetteTexture != null)
             return vignetteTexture;
-        if (!quitHookRegistered)
-        {
-            quitHookRegistered = true;
-            Application.quitting += DisposeVignetteTexture;
-        }
+        RegisterQuitHook();
         const int size = 128;
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
         {
@@ -200,12 +247,18 @@ public sealed class TreadShredImpact : MonoBehaviour
         return vignetteTexture;
     }
 
-    private static void DisposeVignetteTexture()
+    private static void DisposeSharedAssets()
     {
-        if (vignetteTexture == null)
-            return;
-        Destroy(vignetteTexture);
-        vignetteTexture = null;
+        if (vignetteTexture != null)
+        {
+            Destroy(vignetteTexture);
+            vignetteTexture = null;
+        }
+        if (debrisMaterial != null)
+        {
+            Destroy(debrisMaterial);
+            debrisMaterial = null;
+        }
     }
 
     private Transform ActiveCameraTransform()
@@ -218,12 +271,31 @@ public sealed class TreadShredImpact : MonoBehaviour
     private void LateUpdate()
     {
         var shaking = Time.unscaledTime < shakeUntil;
-        if (!shaking && appliedOffset == Vector3.zero && !vignetteActive)
+        if (!shaking && appliedOffset == Vector3.zero && !vignetteActive && !frozen && !killCalloutFade.Active && !clearCalloutFade.Active)
             return;
+
+        var unscaledDt = Time.unscaledDeltaTime;
+
+        if (frozen && Time.frameCount > freezeStartFrame)
+        {
+            freezeRemaining -= unscaledDt;
+            if (freezeRemaining <= 0f)
+            {
+                frozen = false;
+                freezeRemaining = 0f;
+                if (Time.timeScale == 0f)
+                    Time.timeScale = preFreezeTimeScale;
+            }
+        }
+
+        if (killCalloutFade.Active)
+            TickCallout(ref killCalloutFade, unscaledDt);
+        if (clearCalloutFade.Active)
+            TickCallout(ref clearCalloutFade, unscaledDt);
 
         if (vignetteActive)
         {
-            vignetteRemaining -= Time.unscaledDeltaTime;
+            vignetteRemaining -= unscaledDt;
             if (vignetteRemaining <= 0f || vignetteImage == null)
             {
                 vignetteActive = false;
@@ -261,70 +333,31 @@ public sealed class TreadShredImpact : MonoBehaviour
         camera.position += appliedOffset;
     }
 
-    private IEnumerator FreezeFrame()
+    private void OnDestroy()
     {
-        frozen = true;
-        var previous = Time.timeScale;
-        Time.timeScale = 0f;
-        freezeWait.Reset();
-        yield return freezeWait;
-        if (Time.timeScale == 0f)
-            Time.timeScale = previous;
-        frozen = false;
-    }
-
-    private static Mesh DebrisMesh()
-    {
-        if (debrisMesh != null)
-            return debrisMesh;
-        const float h = 0.5f;
-        debrisMesh = new Mesh
+        if (frozen)
         {
-            name = "DebrisCube",
-            vertices = new[]
-            {
-                new Vector3(-h, -h,  h), new Vector3( h, -h,  h), new Vector3( h,  h,  h), new Vector3(-h,  h,  h),
-                new Vector3( h, -h, -h), new Vector3(-h, -h, -h), new Vector3(-h,  h, -h), new Vector3( h,  h, -h),
-                new Vector3(-h,  h,  h), new Vector3( h,  h,  h), new Vector3( h,  h, -h), new Vector3(-h,  h, -h),
-                new Vector3(-h, -h, -h), new Vector3( h, -h, -h), new Vector3( h, -h,  h), new Vector3(-h, -h,  h),
-                new Vector3(-h, -h, -h), new Vector3(-h, -h,  h), new Vector3(-h,  h,  h), new Vector3(-h,  h, -h),
-                new Vector3( h, -h,  h), new Vector3( h, -h, -h), new Vector3( h,  h, -h), new Vector3( h,  h,  h)
-            },
-            normals = new[]
-            {
-                Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward,
-                Vector3.back, Vector3.back, Vector3.back, Vector3.back,
-                Vector3.up, Vector3.up, Vector3.up, Vector3.up,
-                Vector3.down, Vector3.down, Vector3.down, Vector3.down,
-                Vector3.left, Vector3.left, Vector3.left, Vector3.left,
-                Vector3.right, Vector3.right, Vector3.right, Vector3.right
-            },
-            triangles = new[]
-            {
-                 0,  1,  2,  0,  2,  3,
-                 4,  5,  6,  4,  6,  7,
-                 8,  9, 10,  8, 10, 11,
-                12, 13, 14, 12, 14, 15,
-                16, 17, 18, 16, 18, 19,
-                20, 21, 22, 20, 22, 23
-            }
-        };
-        debrisMesh.RecalculateBounds();
-        return debrisMesh;
+            frozen = false;
+            if (Time.timeScale == 0f)
+                Time.timeScale = preFreezeTimeScale;
+        }
+        if (instance == this)
+            instance = null;
     }
 
     private static Material DebrisMaterial()
     {
         if (debrisMaterial != null)
             return debrisMaterial;
-        var shader = Shader.Find("TreadShred/SparkUnlit") ?? Shader.Find("Standard");
+        RegisterQuitHook();
+        var shader = TreadShredShaders.Load("TreadShred/SparkUnlit", "Shaders/TreadShredSparkUnlit", "Standard");
         debrisMaterial = new Material(shader) { color = Color.white, enableInstancing = true };
         return debrisMaterial;
     }
 
     private void SpawnDebris(Vector3 position)
     {
-        var mesh = DebrisMesh();
+        var mesh = TreadShredPrimitives.UnitCube();
         var material = DebrisMaterial();
         if (debrisPropertyBlock == null)
             debrisPropertyBlock = new MaterialPropertyBlock();
@@ -351,18 +384,12 @@ public sealed class TreadShredImpact : MonoBehaviour
         }
     }
 
-    private static bool missionOver;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void ResetEachMission()
-    {
-        UnityEngine.SceneManagement.SceneManager.sceneLoaded += (scene, mode) => missionOver = false;
-    }
-
     public static void MissionOver()
     {
         missionOver = true;
         var impact = Ensure();
+        impact.killCalloutFade.Active = false;
+        impact.clearCalloutFade.Active = false;
         HideLine(impact.callout);
         HideLine(impact.clearCallout);
         impact.vignetteActive = false;
@@ -372,10 +399,6 @@ public sealed class TreadShredImpact : MonoBehaviour
             impact.vignetteImage.color = Color.clear;
             impact.vignetteImage.enabled = false;
         }
-        if (impact.calloutRoutine != null)
-            impact.StopCoroutine(impact.calloutRoutine);
-        if (impact.clearRoutine != null)
-            impact.StopCoroutine(impact.clearRoutine);
     }
 
     private static void HideLine(Text line)
@@ -388,17 +411,13 @@ public sealed class TreadShredImpact : MonoBehaviour
     {
         var impact = Ensure();
         impact.clearCallout = impact.CalloutLine(impact.clearCallout, 190f, 64);
-        if (impact.clearRoutine != null)
-            impact.StopCoroutine(impact.clearRoutine);
-        impact.clearRoutine = impact.StartCoroutine(impact.FadeCallout(impact.clearCallout, ScoreRules.ClearCallout(points)));
+        StartCallout(ref impact.clearCalloutFade, impact.clearCallout, ScoreRules.ClearCallout(points));
     }
 
     private void ShowCallout(string message)
     {
         callout = CalloutLine(callout, 300f, 84);
-        if (calloutRoutine != null)
-            StopCoroutine(calloutRoutine);
-        calloutRoutine = StartCoroutine(FadeCallout(callout, message));
+        StartCallout(ref killCalloutFade, callout, message);
     }
 
     private Text CalloutLine(Text existing, float y, int size)
@@ -415,19 +434,36 @@ public sealed class TreadShredImpact : MonoBehaviour
         return line;
     }
 
-    private IEnumerator FadeCallout(Text line, string message)
+    private static void StartCallout(ref CalloutFade fade, Text line, string message)
     {
+        fade.Line = line;
+        fade.Elapsed = 0f;
+        fade.StartFrame = Time.frameCount;
+        fade.Active = true;
         line.text = message;
-        var elapsed = 0f;
-        while (elapsed < ImpactRules.KillCallout)
+        line.color = TreadShredUi.TitleColor;
+        line.transform.localScale = Vector3.one * 1.15f;
+    }
+
+    private static void TickCallout(ref CalloutFade fade, float unscaledDt)
+    {
+        if (fade.Line == null)
         {
-            var color = TreadShredUi.TitleColor;
-            color.a = 1f - elapsed / ImpactRules.KillCallout;
-            line.color = color;
-            line.transform.localScale = Vector3.one * (1.15f - 0.15f * Mathf.Min(1f, elapsed * 6f));
-            elapsed += Time.unscaledDeltaTime;
-            yield return null;
+            fade.Active = false;
+            return;
         }
-        line.color = Color.clear;
+        if (Time.frameCount == fade.StartFrame)
+            return;
+        fade.Elapsed += unscaledDt;
+        if (fade.Elapsed >= ImpactRules.KillCallout)
+        {
+            fade.Active = false;
+            fade.Line.color = Color.clear;
+            return;
+        }
+        var color = TreadShredUi.TitleColor;
+        color.a = 1f - fade.Elapsed / ImpactRules.KillCallout;
+        fade.Line.color = color;
+        fade.Line.transform.localScale = Vector3.one * (1.15f - 0.15f * Mathf.Min(1f, fade.Elapsed * 6f));
     }
 }

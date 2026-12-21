@@ -1,10 +1,5 @@
 using UnityEngine;
 
-/// <summary>
-/// Gives the wall sconces a small, deterministic flame motion without adding
-/// another particle system to every arena. The sprite remains readable at
-/// phone resolution while scale, lean, glow and brightness move independently.
-/// </summary>
 public sealed class TreadShredTorchFlicker : MonoBehaviour
 {
     [SerializeField] private float intensity = 0.12f;

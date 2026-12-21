@@ -15,9 +15,30 @@ public static class TreadShredTankLook
 
     private static int tankLayer = -2;
     private static Light keyLight;
+    private static bool quitHookRegistered;
     private static readonly Dictionary<Material, Material> SheenMaterials = new Dictionary<Material, Material>();
 
     private static readonly HashSet<string> Helpers = new HashSet<string> { "Cube", "Sphere", "Capsule", "Cylinder", "Plane", "Quad" };
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        Application.quitting -= DisposeSharedAssets;
+        quitHookRegistered = false;
+        tankLayer = -2;
+        keyLight = null;
+        SheenMaterials.Clear();
+    }
+
+    private static void DisposeSharedAssets()
+    {
+        foreach (var material in SheenMaterials.Values)
+        {
+            if (material != null)
+                Object.Destroy(material);
+        }
+        SheenMaterials.Clear();
+    }
 
     public static List<MeshRenderer> ModelParts(GameObject tank)
     {
@@ -90,6 +111,11 @@ public static class TreadShredTankLook
             return source;
         if (SheenMaterials.TryGetValue(source, out var cached) && cached != null)
             return cached;
+        if (!quitHookRegistered)
+        {
+            quitHookRegistered = true;
+            Application.quitting += DisposeSharedAssets;
+        }
         var created = new Material(source) { enableInstancing = true };
         if (hasGloss)
             created.SetFloat(GlossinessId, Sheen);
@@ -132,17 +158,66 @@ public static class TreadShredTankLook
 public static class TreadShredDecal
 {
     private const string ShaderName = "TreadShred/Decal";
+    private const string ShaderResource = "Shaders/TreadShredDecal";
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static MaterialPropertyBlock propertyBlock;
     private static readonly Dictionary<Texture2D, Material> SharedMaterials = new Dictionary<Texture2D, Material>();
     private static Texture2D disc;
     private static Texture2D ring;
-    private static Mesh quadMesh;
     private static Shader decalShader;
+    private static bool quitHookRegistered;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        Application.quitting -= DisposeSharedAssets;
+        quitHookRegistered = false;
+        propertyBlock = null;
+        SharedMaterials.Clear();
+        disc = null;
+        ring = null;
+        decalShader = null;
+    }
+
+    private static void RegisterQuitHook()
+    {
+        if (quitHookRegistered)
+            return;
+        quitHookRegistered = true;
+        Application.quitting += DisposeSharedAssets;
+    }
+
+    private static void DisposeSharedAssets()
+    {
+        foreach (var material in SharedMaterials.Values)
+        {
+            if (material != null)
+                Object.Destroy(material);
+        }
+        SharedMaterials.Clear();
+        if (disc != null)
+        {
+            Object.Destroy(disc);
+            disc = null;
+        }
+        if (ring != null)
+        {
+            Object.Destroy(ring);
+            ring = null;
+        }
+        decalShader = null;
+    }
 
     public static Texture2D Disc => disc != null ? disc : disc = Make(d => Mathf.Clamp01(1f - d) * Mathf.Clamp01(1f - d));
 
     public static Texture2D Ring => ring != null ? ring : ring = Make(d => Mathf.Clamp01(1f - Mathf.Abs(d - 0.8f) / 0.2f));
+
+    internal static void Prewarm()
+    {
+        TreadShredPrimitives.UnitQuad();
+        SharedMaterial(Disc, "Tread Shred Scorch");
+        SharedMaterial(Ring, "Tread Shred Blast Ring");
+    }
 
     public static GameObject Create(string name, Texture2D texture, Color color)
     {
@@ -150,7 +225,7 @@ public static class TreadShredDecal
         if (material == null)
             return null;
         var quad = new GameObject(name);
-        quad.AddComponent<MeshFilter>().sharedMesh = QuadMesh();
+        quad.AddComponent<MeshFilter>().sharedMesh = TreadShredPrimitives.UnitQuad();
         var renderer = quad.AddComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -168,46 +243,26 @@ public static class TreadShredDecal
         renderer.SetPropertyBlock(propertyBlock);
     }
 
-    private static Material SharedMaterial(Texture2D texture, string name)
+    internal static Material SharedMaterial(Texture2D texture, string name)
     {
         if (SharedMaterials.TryGetValue(texture, out var existing) && existing != null)
             return existing;
         if (decalShader == null)
-            decalShader = Shader.Find(ShaderName);
+            decalShader = TreadShredShaders.Load(ShaderName, ShaderResource);
         if (decalShader == null)
         {
             Debug.LogError("[Decal] " + ShaderName + " is missing from the build; no " + name + ".");
             return null;
         }
+        RegisterQuitHook();
         var created = new Material(decalShader) { mainTexture = texture, color = Color.white, enableInstancing = true };
         SharedMaterials[texture] = created;
         return created;
     }
 
-    private static Mesh QuadMesh()
-    {
-        if (quadMesh != null)
-            return quadMesh;
-        quadMesh = new Mesh
-        {
-            name = "Quad",
-            vertices = new[]
-            {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3(0.5f, -0.5f, 0f),
-                new Vector3(-0.5f, 0.5f, 0f),
-                new Vector3(0.5f, 0.5f, 0f)
-            },
-            normals = new[] { -Vector3.forward, -Vector3.forward, -Vector3.forward, -Vector3.forward },
-            uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) },
-            triangles = new[] { 0, 2, 1, 2, 3, 1 }
-        };
-        quadMesh.RecalculateBounds();
-        return quadMesh;
-    }
-
     private static Texture2D Make(System.Func<float, float> alphaAtDistance)
     {
+        RegisterQuitHook();
         const int size = 64;
         var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
         var pixels = new Color32[size * size];
@@ -220,7 +275,7 @@ public static class TreadShredDecal
             }
         }
         texture.SetPixels32(pixels);
-        texture.Apply();
+        texture.Apply(false, true);
         return texture;
     }
 }
