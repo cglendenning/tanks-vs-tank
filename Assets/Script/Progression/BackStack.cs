@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace TreadShred.Progression
 {
-    /// <summary>
-    /// D-014-AC-03: the system Back closes the panel or dialog opened last, exactly as its own BACK,
-    /// CANCEL or NO THANKS button does; with nothing open it does nothing.
-    /// </summary>
     public sealed class BackStack
     {
         private readonly List<KeyValuePair<object, Action>> open = new List<KeyValuePair<object, Action>>();
@@ -26,7 +22,6 @@ namespace TreadShred.Progression
             open.RemoveAll(entry => ReferenceEquals(entry.Key, panel));
         }
 
-        /// <summary>Closes the panel opened last; false when nothing is open.</summary>
         public bool Back()
         {
             if (open.Count == 0)

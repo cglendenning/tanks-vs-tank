@@ -3,18 +3,11 @@ using System;
 
 namespace TreadShred.Progression
 {
-    /// <summary>
-    /// D-032-AC-01: SCORE is earned only during play and shown the moment it is
-    /// earned: 100 per enemy destroyed and 500 for clearing a mission, doubled on
-    /// Veteran and tripled on Elite. Nothing is added after a mission ends.
-    /// </summary>
     public static class ScoreRules
     {
         public const int KillPoints = 100;
         public const int ClearPoints = 500;
 
-        // Enemies across missions 1-40, read from each Lv scene's ManagerScore.CountEmnemy (2026-11-01: mission 1
-        // has five, D-035). Update with the scenes: the leaderboard's score limit comes from it.
         public const int EnemiesPerPass = 222;
         public const int TierCount = (int)DifficultyTier.Elite + 1;
 
@@ -35,7 +28,6 @@ namespace TreadShred.Progression
 
         public static int ClearValue(DifficultyTier tier) => ClearPoints * TierMultiplier(tier);
 
-        /// <summary>The most a run can score: every enemy and every mission clear on every tier.</summary>
         public static int MaxRunScore
         {
             get
@@ -59,7 +51,6 @@ namespace TreadShred.Progression
 
     }
 
-    /// <summary>What one finished mission added to the run.</summary>
     public readonly struct MissionScore
     {
         public MissionScore(bool won, int kills, int killPoints, int clearPoints, int runScore)
@@ -75,26 +66,16 @@ namespace TreadShred.Progression
         public int Kills { get; }
         public int KillPoints { get; }
         public int ClearPoints { get; }
-        public int MissionPoints => KillPoints + ClearPoints;
 
-        /// <summary>SCORE when the mission ended: the run's final score if the tank was lost.</summary>
         public int RunScore { get; }
     }
 
-    /// <summary>
-    /// D-032-AC-01: SCORE builds across a run of missions and resets when the tank
-    /// is lost. A won mission banks its kills and its clear; a lost mission ends the
-    /// run with its kills counted, and Armored Redeploy resumes the run from where it
-    /// stood before that mission. (A revive never ends a mission.)
-    /// </summary>
     public sealed class ScoreRun
     {
         private int resumeFrom;
 
-        /// <summary>SCORE carried into the current mission.</summary>
         public int Banked { get; private set; }
 
-        /// <summary>SCORE as it stands mid-mission.</summary>
         public int Live(int kills, DifficultyTier tier) => Banked + Math.Max(kills, 0) * ScoreRules.KillValue(tier);
 
         public void Start()
@@ -120,10 +101,8 @@ namespace TreadShred.Progression
             return new MissionScore(true, kills, killPoints, clear, Banked);
         }
 
-        /// <summary>D-009-AC-05: the SCORE an Armored Redeploy would carry back into the lost mission.</summary>
         public int Resumable => resumeFrom;
 
-        /// <summary>Armored Redeploy replays the lost mission with the run as it stood before it.</summary>
         public void ResumeAfterRedeploy()
         {
             Banked = resumeFrom;

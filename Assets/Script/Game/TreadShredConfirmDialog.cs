@@ -3,10 +3,6 @@ using TreadShred.Economy;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-009, D-017-AC-05: asks before gems or coins already held are spent. Nothing
-/// behind the dialog takes taps while it is open.
-/// </summary>
 public sealed class TreadShredConfirmDialog : MonoBehaviour
 {
     private Action onConfirm;

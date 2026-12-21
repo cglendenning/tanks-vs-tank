@@ -3,11 +3,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-044: RESET GAME, opened from Settings. It names what is erased, and ERASE EVERYTHING stays off until the player
-/// types RESET, so a stray tap can never erase a game. Erasing starts the game over from its start screen, as at a
-/// fresh install's first launch.
-/// </summary>
 public sealed class TreadShredResetPanel : MonoBehaviour
 {
     private const float FieldWidth = 520f;
@@ -39,7 +34,6 @@ public sealed class TreadShredResetPanel : MonoBehaviour
         typed = Field(backdrop, font, new Vector2(0f, 45f));
         typed.onValueChanged.AddListener(value =>
         {
-            // The game's text is all capitals; text set by code is raised too, then this runs again.
             var upper = value.ToUpperInvariant();
             if (upper != value)
             {
@@ -49,20 +43,17 @@ public sealed class TreadShredResetPanel : MonoBehaviour
             Refresh();
         });
 
-        // The buttons sit above the middle of the screen so the keyboard leaves them in view.
         TreadShredUi.CreateButton(GameReset.Keep, backdrop, new Vector2(-300f, -90f), new Vector2(520f, 110f), 40, font, Close);
         erase = TreadShredUi.CreateButton(GameReset.Erase, backdrop, new Vector2(300f, -90f), new Vector2(520f, 110f), 40, font, Erase);
         Refresh();
     }
 
-    // Long lines wrap inside their width on every screen shape.
     private static void Wrapped(Text text, Color color)
     {
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.color = color;
     }
 
-    // A single-line field for the confirmation word, outlined like the game's buttons.
     private static InputField Field(RectTransform parent, Font font, Vector2 position)
     {
         var box = TreadShredUi.CreateRect("TreadShredResetTyped", parent, position, new Vector2(FieldWidth, 100f),
@@ -83,12 +74,10 @@ public sealed class TreadShredResetPanel : MonoBehaviour
         field.lineType = InputField.LineType.SingleLine;
         field.characterLimit = 12;
         field.keyboardType = TouchScreenKeyboardType.Default;
-        // Typed letters show as capitals, like every word in the game.
         field.onValidateInput = (current, index, added) => char.ToUpperInvariant(added);
         return field;
     }
 
-    // D-044-AC-02: ERASE EVERYTHING works only once RESET is typed.
     private void Refresh()
     {
         var confirmed = GameReset.Confirms(typed.text);
@@ -105,7 +94,6 @@ public sealed class TreadShredResetPanel : MonoBehaviour
         if (!GameReset.Confirms(typed.text))
             return;
         TreadShredGameReset.EraseEverything();
-        // D-044-AC-04: start over from the start screen, as at a fresh install's first launch.
         Time.timeScale = 1f;
         SceneManager.LoadScene("Start");
     }

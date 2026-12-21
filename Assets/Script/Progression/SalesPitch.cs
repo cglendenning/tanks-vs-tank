@@ -4,7 +4,6 @@ using TreadShred.Economy;
 
 namespace TreadShred.Progression
 {
-    /// <summary>The items sold with a clip of them working (D-034, R-SALES-CLIPS).</summary>
     public enum SaleItem
     {
         Overdrive,
@@ -12,7 +11,6 @@ namespace TreadShred.Progression
         Armor,
         Firepower,
         Speed,
-        // D-043: the special weapons, rented on cannon-only missions.
         ArcShot,
         TripleShot,
         Seeker
@@ -32,15 +30,10 @@ namespace TreadShred.Progression
         public IReadOnlyList<string> Points { get; }
     }
 
-    /// <summary>
-    /// What each sales screen says (D-034-AC-03): the outcome an item buys and only effects it really has, with
-    /// numbers read from the rules so the copy cannot drift from the game.
-    /// </summary>
     public static class SalesPitches
     {
         public const string ClipFolder = "SalesClips";
         public const string ClipCaption = "SEE IT IN ACTION";
-        // Armored Redeploy resumes the SCORE run the lost tank ended (D-032); the free retry starts it over.
         public const string RunContinues = "YOUR SCORE RUN CONTINUES";
         private const string Permanent = "EVERY LEVEL IS YOURS FOR GOOD";
 
@@ -66,7 +59,6 @@ namespace TreadShred.Progression
             }
         }
 
-        /// <summary>The clip's path under Resources, without extension.</summary>
         public static string ClipResource(SaleItem item) => ClipFolder + "/" + ClipName(item);
 
         public static SaleItem ForOffer(GemOffer offer) =>
@@ -106,7 +98,6 @@ namespace TreadShred.Progression
                     return new SalesPitch("ARMORED REDEPLOY", "GET BACK IN AND FINISH THE JOB",
                         new[] { "REPLAY THIS MISSION", "WITH " + CombatBoosts.RedeployExtraHits + " EXTRA HIT OF ARMOR", RunContinues });
                 case SaleItem.Armor:
-                    // D-045: armor is bought as supply, with no cap.
                     return new SalesPitch("ARMOR", "SHRUG OFF THE HITS",
                         new[] { ProgressionLabels.SupplyUnit(UpgradeTrack.Armor) + " FOR EVERY " + SupplyRules.UnitGems + " GEMS", OfferLabels.SupplyLasts });
                 case SaleItem.Firepower:

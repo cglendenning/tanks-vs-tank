@@ -4,14 +4,8 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-032-AC-02: before Play Games' settings open, shows a private player the two taps that make the profile public,
-/// beside pictures of Google's own screens, then opens them. NOT NOW or the system Back closes it.
-/// </summary>
 public sealed class TreadShredProfileHelp : MonoBehaviour
 {
-    // Cropped from Play Games' settings, with gold rings on the button and the switch. Kept as PNG bytes and decoded at
-    // full quality, so texture compression never blurs Google's small print.
     public const string StepOneImage = "ProfileHelp/step-1-privacy-settings";
     public const string StepTwoImage = "ProfileHelp/step-2-make-profile-private";
     private const float ImageWidth = 620f;
@@ -21,7 +15,6 @@ public sealed class TreadShredProfileHelp : MonoBehaviour
     private Func<bool> openSettings;
     private Text fallback;
 
-    /// <summary>Opens the dialog; <paramref name="openSettings"/> opens Play Games and says whether it did.</summary>
     public static TreadShredProfileHelp Show(Font font, Func<bool> openSettings)
     {
         var root = TreadShredUi.CreateOverlay("TreadShredProfileHelp", 135);
@@ -56,7 +49,6 @@ public sealed class TreadShredProfileHelp : MonoBehaviour
             38, font, Open);
     }
 
-    // A numbered caption with its picture beneath, the pictures' tops aligned.
     private void Step(string caption, string image, RectTransform panel, float x, Font font)
     {
         TreadShredUi.CreateText(caption, panel, new Vector2(x, 225f), new Vector2(ImageWidth, 50f), 30, font);
@@ -75,7 +67,6 @@ public sealed class TreadShredProfileHelp : MonoBehaviour
         picture.GetComponent<RawImage>().texture = texture;
     }
 
-    // Closes once Play Games opens; when it cannot, the steps to do it by hand appear and the dialog stays.
     private void Open()
     {
         if (openSettings())

@@ -1,6 +1,5 @@
 namespace TreadShred.Economy
 {
-    /// <summary>The words on the dialog that confirms spending gems already held.</summary>
     public readonly struct GemConfirmation
     {
         public GemConfirmation(string title, string detail, string confirmButton, string cancelButton)

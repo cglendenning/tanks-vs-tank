@@ -5,12 +5,6 @@ using TreadShred.Progression;
 using TreadShred.Save;
 using UnityEngine;
 
-/// <summary>
-/// D-025: connects CloudSync (all decisions) to PlayerPrefs for the local save,
-/// the platform cloud (iCloud key-value storage through TreadShredCloud.m on iOS, Play
-/// Games saved games through TreadShredPlayGames.java on Android), and the live wallet
-/// and progression when a newer save arrives during play.
-/// </summary>
 public sealed class TreadShredCloudSave : MonoBehaviour
 {
     private const string WrittenAtKey = "TreadShredSaveWrittenAt";
@@ -83,7 +77,6 @@ public sealed class TreadShredCloudSave : MonoBehaviour
     }
 #endif
 
-    // Runs before the store and progression load their saves (both bootstrap after the scene loads).
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void RestoreAtLaunch()
     {
@@ -96,7 +89,6 @@ public sealed class TreadShredCloudSave : MonoBehaviour
         host.AddComponent<TreadShredCloudSave>();
         TreadShredCloudWatch();
 #elif UNITY_ANDROID && !UNITY_EDITOR
-        // Play Games answers after sign-in, which the leaderboard starts; nothing is restored before that.
         playGamesCloud = new DeferredCloudSave(snapshot => TreadShredPlayGames.WriteSave(JsonUtility.ToJson(snapshot)));
         sync = new CloudSync(new PlayerPrefsSave(), playGamesCloud, () => DateTime.UtcNow.Ticks);
         sync.RestoreAtLaunch();
@@ -121,7 +113,6 @@ public sealed class TreadShredCloudSave : MonoBehaviour
         }
     }
 
-    // Android: Play Games loaded the saved game ("" when the player has none yet).
     private void OnCloudLoaded(string json)
     {
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -134,7 +125,6 @@ public sealed class TreadShredCloudSave : MonoBehaviour
 #endif
     }
 
-    /// <summary>D-044-AC-05: the player reset the game; the reset save replaces the local and cloud saves.</summary>
     public static void ResetSave()
     {
         if (sync == null)
@@ -142,13 +132,11 @@ public sealed class TreadShredCloudSave : MonoBehaviour
         sync?.Reset();
     }
 
-    /// <summary>Called by the local stores after every save.</summary>
     public static void LocalSaved()
     {
         sync?.LocalSaved();
     }
 
-    // Called by the plugin when iCloud delivers a save written elsewhere.
     private void OnCloudChanged(string unused)
     {
         if (sync != null && sync.CloudChanged(ApplyInPlay))

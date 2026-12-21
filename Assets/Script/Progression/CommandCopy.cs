@@ -2,8 +2,6 @@ using System.Collections.Generic;
 
 namespace TreadShred.Progression
 {
-    // D-028: replacements for legacy decorative two-part labels baked into the
-    // scenes. Any other "//" separator becomes a colon (D-028-AC-03).
     public static class CommandCopy
     {
         public static readonly IReadOnlyDictionary<string, string> LegacyLabels = new Dictionary<string, string>

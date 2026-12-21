@@ -1,9 +1,6 @@
 using System;
 using UnityEngine;
 
-/// <summary>
-/// Saves a serializable state object as JSON under one PlayerPrefs key.
-/// </summary>
 public static class PlayerPrefsJson
 {
     public static T Load<T>(string key) where T : class, new()

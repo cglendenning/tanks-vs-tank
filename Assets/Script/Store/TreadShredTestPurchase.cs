@@ -5,7 +5,6 @@ using UnityEngine;
 using System.Runtime.InteropServices;
 #endif
 
-/// <summary>D-021-AC-07: whether a delivered order came from a store's test account (TestPurchases decides).</summary>
 public static class TreadShredTestPurchase
 {
 #if UNITY_IOS && !UNITY_EDITOR
@@ -28,7 +27,6 @@ public static class TreadShredTestPurchase
     }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-    // The package that installed this build; unknown counts as the Play Store, so a real purchase is never hidden.
     private static string InstallerPackage()
     {
         try

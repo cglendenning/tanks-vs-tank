@@ -15,12 +15,8 @@ namespace TreadShred.Analytics
         public string Signature { get; }
     }
 
-    // D-023-AC-02: the Google Play purchase data and signature inside a Unity IAP receipt, which Tenjin needs to
-    // verify a purchase before crediting its revenue to a campaign. Unity IAP wraps them as
-    // {"Store":"GooglePlay","Payload":"{\"json\":\"...\",\"signature\":\"...\"}"}.
     public static class PurchaseReceipt
     {
-        // Null for any receipt that is not a complete Google Play receipt.
         public static GooglePlayPurchase? GooglePlay(string unityReceipt)
         {
             if (JsonText.String(unityReceipt, "Store") != "GooglePlay")
@@ -34,8 +30,6 @@ namespace TreadShred.Analytics
         }
     }
 
-    // Reads one string field of a JSON object. This assembly has no engine or package references, so no JSON
-    // library; quotes inside string values are always escaped, so a bare "key": can only be a key.
     internal static class JsonText
     {
         public static string String(string json, string key)
@@ -62,7 +56,6 @@ namespace TreadShred.Analytics
             return index;
         }
 
-        // Null when the string is unterminated or carries a malformed escape.
         private static string ReadString(string json, int index)
         {
             var text = new StringBuilder();

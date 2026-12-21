@@ -2,10 +2,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-017-AC-10: the mission HUD draws three shields, so armor beyond them (armor upgrades, Armored Redeploy) shows as +N
-/// just left of the shields, counting down as hits use it.
-/// </summary>
 public static class TreadShredExtraArmor
 {
     private const float Gap = 12f;

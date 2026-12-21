@@ -2,11 +2,6 @@ using System;
 
 namespace TreadShred.Progression
 {
-    /// <summary>
-    /// D-019: one campaign of 120 numbered missions. Missions 1-40 are Recruit, 41-80 Veteran and 81-120 Elite; the 40
-    /// maps repeat in each tier, so mission n plays map ((n - 1) mod 40) + 1 with its tier's multipliers. Progress is
-    /// still kept per tier and map, so saves from before the campaign carry over unchanged.
-    /// </summary>
     public static class Campaign
     {
         public const int MissionsPerTier = ProgressionRules.MissionCount;
@@ -26,10 +21,8 @@ namespace TreadShred.Progression
             return (int)tier * MissionsPerTier + map;
         }
 
-        /// <summary>The mission NEXT MISSION leads to, or null after the last one.</summary>
         public static int? Next(int number) => Checked(number) < MissionTotal ? number + 1 : (int?)null;
 
-        /// <summary>Clearing this mission promotes the player into the next tier (40 and 80).</summary>
         public static bool Promotes(int number) => Checked(number) < MissionTotal && number % MissionsPerTier == 0;
 
         public static string TierName(DifficultyTier tier) => tier.ToString().ToUpperInvariant();
@@ -41,10 +34,6 @@ namespace TreadShred.Progression
 
         public static string PromotionTitle(DifficultyTier tier) => "PROMOTED TO " + TierName(tier);
 
-        /// <summary>
-        /// Missions unlock strictly in order: mission 1 always, any other once the mission before it is cleared and its
-        /// tier is open.
-        /// </summary>
         public static bool IsUnlocked(int number, Func<int, bool> cleared, Func<DifficultyTier, bool> tierOpen) =>
             Checked(number) == 1 || (tierOpen(TierOf(number)) && cleared(number - 1));
 

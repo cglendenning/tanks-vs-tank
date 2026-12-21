@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace TreadShred.Analytics
 {
-    /// <summary>
-    /// D-021-AC-04: events wait in a bounded queue until the analytics SDK is
-    /// ready, and a failing SDK is logged, never thrown into gameplay.
-    /// </summary>
     public sealed class AnalyticsDispatcher
     {
         public const int MaxQueued = 100;
@@ -35,7 +31,6 @@ namespace TreadShred.Analytics
             Send(analyticsEvent);
         }
 
-        /// <summary>The SDK is up: send everything that waited, oldest first.</summary>
         public void MarkReady()
         {
             Ready = true;

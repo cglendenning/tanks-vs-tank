@@ -1,10 +1,5 @@
 using UnityEngine;
 
-/// <summary>
-/// D-025, D-032: the Android Play Games plugin (Plugins/Android/TreadShredPlayGames.java), started once by the
-/// leaderboard after its message receiver exists. Its answers arrive as the same Unity messages the iOS Game
-/// Center and iCloud plugins send.
-/// </summary>
 public static class TreadShredPlayGames
 {
 #if UNITY_ANDROID && !UNITY_EDITOR

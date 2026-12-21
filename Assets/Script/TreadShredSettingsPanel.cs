@@ -5,10 +5,6 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// Full-screen settings overlay for the start screen: one-word toggles, gem
-/// packs, and a large back button.
-/// </summary>
 public sealed class TreadShredSettingsPanel : MonoBehaviour
 {
     private const float ColumnOffset = 400f;
@@ -38,13 +34,7 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
 
     private void Build(RectTransform root)
     {
-        // Full-screen backdrop that also blocks taps on the start screen.
-        var backdrop = new GameObject("Backdrop", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-        backdrop.SetParent(root, false);
-        backdrop.anchorMin = Vector2.zero;
-        backdrop.anchorMax = Vector2.one;
-        backdrop.offsetMin = backdrop.offsetMax = Vector2.zero;
-        backdrop.GetComponent<Image>().color = new Color(0.01f, 0.02f, 0.03f, 0.95f);
+        var backdrop = TreadShredUi.CreateBackdrop(root, 0.95f);
 
         TreadShredUi.CreateText("SETTINGS", backdrop, new Vector2(0f, 420f), new Vector2(900f, 90f), 72, font)
             .color = TreadShredUi.TitleColor;
@@ -72,17 +62,14 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
             new Vector2(ColumnWidth + 200f, 36f), 24, font);
         statusText.color = TreadShredUi.DetailColor;
 
-        // D-033-AC-05: the one in-game way to a review, straight to the store's page.
         TreadShredUi.CreateButton(TreadShred.Progression.ReviewRules.RateButton, backdrop, new Vector2(-ColumnOffset, -250f),
             new Vector2(ColumnWidth, 96f), 32, font, TreadShredReviewPrompt.OpenWriteReviewPage);
 
-        // D-044-AC-01: erasing the whole game, behind a typed confirmation.
         TreadShredUi.CreateButton(TreadShred.Save.GameReset.Title, backdrop, new Vector2(ColumnOffset, -250f),
             new Vector2(ColumnWidth, 96f), 32, font, () => TreadShredResetPanel.Show(font));
 
         TreadShredUi.CreateButton("BACK", backdrop, new Vector2(0f, -390f), new Vector2(440f, 120f), 52, font, Close);
 
-        // D-014-AC-04: the installed version beside BACK, so a player or reviewer can name the build they have.
         var version = TreadShredUi.CreateText(VersionLabel(Application.version), backdrop, new Vector2(-ColumnOffset - 60f, -390f),
             new Vector2(400f, 36f), 24, font);
         version.color = TreadShredUi.DetailColor;
@@ -90,12 +77,10 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
         var store = TreadShredStore.Ensure();
         store.Wallet.BalanceChanged += OnBalanceChanged;
         Refresh();
-        // D-037-AC-05: the gem store offering the Starter Pack counts as an offer, like the revive panel's.
         if (store.StarterPackOnSale)
             TreadShredAnalytics.Log(GameEvents.OfferShown("starter_pack", store.Wallet.Balance));
     }
 
-    /// <summary>D-014-AC-04: the build sets Application.version from the release version, so this matches the store.</summary>
     public static string VersionLabel(string version) => "VERSION " + version;
 
     private Button CreateToggleRow(string label, float y, RectTransform parent, System.Action toggle)
@@ -161,7 +146,6 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
         if (TreadShredStore.Instance != null)
         {
             TreadShredStore.Instance.Wallet.BalanceChanged -= OnBalanceChanged;
-            // Closed while the sheet was opening: a delivery still credits the gems.
             TreadShredStore.Instance.Release(showStatus);
         }
     }

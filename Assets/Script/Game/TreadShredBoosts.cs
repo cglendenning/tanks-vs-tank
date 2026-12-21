@@ -1,7 +1,6 @@
 using TreadShred.Economy;
 using UnityEngine;
 
-/// <summary>Combat boosts (D-009) stored in PlayerPrefs.</summary>
 public static class TreadShredBoosts
 {
     private sealed class PlayerPrefsBoostFlags : IBoostFlags
@@ -21,7 +20,6 @@ public static class TreadShredBoosts
         }
     }
 
-    // D-045: Overdrive is on while the player holds Overdrive supply.
     public static CombatBoosts Current { get; } = new CombatBoosts(new PlayerPrefsBoostFlags(),
         () => TreadShredProgress.Ensure().Progression.Supply(TreadShred.Progression.SupplyTrack.Overdrive) > 0);
 }

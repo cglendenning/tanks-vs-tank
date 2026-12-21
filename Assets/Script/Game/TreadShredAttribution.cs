@@ -6,14 +6,6 @@ using UnityEngine;
 using System.Runtime.InteropServices;
 #endif
 
-/// <summary>
-/// D-023: install attribution across ad channels. On Android, Tenjin's SDK (Plugins/Android/TreadShredTenjin.java)
-/// reports installs and verified purchases, and Tenjin forwards them to AppLovin. On iOS, purchases set SKAdNetwork
-/// conversion values (Plugins/iOS/TreadShredAdAttribution.m); Apple reports the install and its value to AppLovin and
-/// sends a copy to Tenjin. Tenjin's iOS SDK is not used: its server is a declared tracking domain, which iOS blocks
-/// without the tracking prompt D-005 forbids. Apple Ads installs are tagged from Apple's AdServices attribution, which
-/// needs no prompt either. Every failure is logged and none reaches gameplay.
-/// </summary>
 public sealed class TreadShredAttribution : MonoBehaviour
 {
     private const string ReceiverName = "TreadShredAttribution";
@@ -36,13 +28,9 @@ public sealed class TreadShredAttribution : MonoBehaviour
 #endif
     }
 
-    /// <summary>D-023-AC-01: Apple has answered for this install; a game reset clears it, so Apple is asked again.</summary>
     public const string AppleAdsCheckedKey = "attribution_apple_ads_checked";
 
 #if UNITY_IOS && !UNITY_EDITOR
-    // D-023-AC-01: once per install, ask Apple which Apple Ads campaign brought it and tag the player for Analytics.
-    // Apple answers 404 until its attribution is ready and asks for retries 5 seconds apart; any other failure waits for
-    // the next launch.
     private System.Collections.IEnumerator AppleAds()
     {
         if (PlayerPrefs.GetInt(AppleAdsCheckedKey, 0) == 1)
@@ -86,7 +74,6 @@ public sealed class TreadShredAttribution : MonoBehaviour
     }
 #endif
 
-    // Tenjin counts a session each time the player comes back to the game.
     private void OnApplicationPause(bool pausing)
     {
         if (pausing)
@@ -100,7 +87,6 @@ public sealed class TreadShredAttribution : MonoBehaviour
         Run("resume", Platform.Resume);
     }
 
-    // Sent by TreadShredTenjin.java as "ad_network<TAB>campaign_name<TAB>campaign_id".
     private void OnAttribution(string answer)
     {
         var parts = (answer ?? string.Empty).Split('\t');
@@ -115,7 +101,6 @@ public sealed class TreadShredAttribution : MonoBehaviour
         TreadShredAnalytics.SetUserProperty(GameEvents.AcquisitionCampaign, acquisition.Value.Campaign);
     }
 
-    /// <summary>Called by the store once a credited gem pack order is confirmed, so it is reported exactly once.</summary>
     public static void PurchaseConfirmed(string productId, double price, string currency, string receipt)
     {
         Run("purchase " + productId, () => Platform.Purchase(productId, price, currency, receipt));
@@ -175,10 +160,8 @@ public sealed class TreadShredAttribution : MonoBehaviour
         [DllImport("__Internal")]
         private static extern string TreadShredAppleAdsToken();
 
-        /// <summary>D-023-AC-01: this install's AdServices token; null when iOS cannot give one.</summary>
         public static string AppleAdsToken() => TreadShredAppleAdsToken();
 
-        // The first conversion value on a fresh install starts Apple's attribution for it.
         public static void Start()
         {
             if (PlayerPrefs.GetInt(RegisteredKey, 0) == 1)
@@ -192,7 +175,6 @@ public sealed class TreadShredAttribution : MonoBehaviour
         {
         }
 
-        // Conversion values use each pack's reference US price, so every storefront's purchases decode alike.
         public static void Purchase(string productId, double price, string currency, string receipt)
         {
             var pack = GemCatalog.FindPack(productId);

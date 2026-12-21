@@ -1,10 +1,6 @@
 using TreadShred.Progression;
 using UnityEngine;
 
-/// <summary>
-/// D-019-AC-03: the mission number and its tier ("MISSION 41 · VETERAN") in the centre of the HUD bar for the whole
-/// mission; hidden while paused and once the mission ends.
-/// </summary>
 public static class TreadShredMissionLabel
 {
     private const float TopY = 500f;

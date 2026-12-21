@@ -4,11 +4,6 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// D-033: counts real play and, on a victory screen, asks the platform for its native review prompt: StoreKit on
-/// iOS, Google Play In-App Review on Android. The game draws nothing of its own for it; the stores' prompts show
-/// the stars and the optional written review. Nothing is given for rating.
-/// </summary>
 public sealed class TreadShredReviewPrompt : MonoBehaviour
 {
     internal const string StateKey = "TreadShredReviewPrompt";
@@ -59,14 +54,12 @@ public sealed class TreadShredReviewPrompt : MonoBehaviour
         self.prompt.MissionEnded(won);
     }
 
-    /// <summary>A victory result screen opened: ask after the delay if the player has played enough (D-033-AC-03).</summary>
     public static void VictoryScreenOpened()
     {
         var self = Ensure();
         self.StartCoroutine(self.AskAfterDelay(SceneManager.GetActiveScene().handle));
     }
 
-    /// <summary>D-033-AC-05: the Settings button goes straight to the store's review page.</summary>
     public static void OpenWriteReviewPage()
     {
 #if UNITY_ANDROID
@@ -76,7 +69,6 @@ public sealed class TreadShredReviewPrompt : MonoBehaviour
 #endif
     }
 
-    // Game time stands still while paused and Update stops in the background, so only active play counts.
     private void Update()
     {
         if (missionRunning)
@@ -86,7 +78,6 @@ public sealed class TreadShredReviewPrompt : MonoBehaviour
     private IEnumerator AskAfterDelay(int scene)
     {
         yield return new WaitForSecondsRealtime(ReviewRules.ResultScreenDelaySeconds);
-        // The player already moved on (next mission, retry, command): never ask mid-mission.
         if (SceneManager.GetActiveScene().handle != scene)
             yield break;
         if (!prompt.MayRequest(DateTime.UtcNow, Application.version, TreadShredStore.Ensure().PurchaseInProgress))
@@ -108,7 +99,6 @@ public sealed class TreadShredReviewPrompt : MonoBehaviour
     }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-    // Google Play In-App Review (com.google.android.play:review): request the flow, then launch its card as-is.
     private static class PlayReview
     {
         private sealed class Completed : AndroidJavaProxy
@@ -120,7 +110,6 @@ public sealed class TreadShredReviewPrompt : MonoBehaviour
                 this.handler = handler;
             }
 
-            // Named as the Java interface method, so the Play task calls it.
             public void onComplete(AndroidJavaObject task) => handler(task);
         }
 

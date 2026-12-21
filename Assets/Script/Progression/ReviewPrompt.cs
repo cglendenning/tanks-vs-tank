@@ -3,10 +3,8 @@ using System.Globalization;
 
 namespace TreadShred.Progression
 {
-    /// <summary>R-REVIEW-PROMPT (D-033): when the native store review prompt may be requested.</summary>
     public static class ReviewRules
     {
-        // Owner decision 2026-11-05: six wins alone; any day, any play time.
         public const int MinPlayDays = 1;
         public const int MinMissionsWon = 6;
         public const int MinActivePlayMinutes = 0;
@@ -18,7 +16,6 @@ namespace TreadShred.Progression
         public const string RateButton = "RATE TREAD SHRED";
     }
 
-    /// <summary>What the review prompt remembers; device only, never cloud saved.</summary>
     [Serializable]
     public sealed class ReviewPromptState
     {
@@ -37,11 +34,6 @@ namespace TreadShred.Progression
         void Save(ReviewPromptState state);
     }
 
-    /// <summary>
-    /// D-033: counts real play (local calendar days with a mission, missions won, active mission time) and decides
-    /// whether a victory screen may send the platform's review request. The stores never say whether their
-    /// prompt appeared, so a request counts as made once it is sent.
-    /// </summary>
     public sealed class ReviewPrompt
     {
         private readonly IReviewPromptStore store;
@@ -62,7 +54,6 @@ namespace TreadShred.Progression
             state.missionsWon >= ReviewRules.MinMissionsWon &&
             state.activeSeconds >= ReviewRules.MinActivePlayMinutes * 60.0;
 
-        /// <summary>A mission started on this local calendar day; each day counts once.</summary>
         public void MissionPlayed(DateTime localNow)
         {
             var day = localNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -73,7 +64,6 @@ namespace TreadShred.Progression
             store.Save(state);
         }
 
-        /// <summary>Time in a mission, unpaused and in the foreground; saved when the mission ends.</summary>
         public void AddActiveTime(double seconds)
         {
             if (seconds > 0)
@@ -87,7 +77,6 @@ namespace TreadShred.Progression
             store.Save(state);
         }
 
-        /// <summary>May a victory screen send the review request now (D-033-AC-02, AC-03, AC-04)?</summary>
         public bool MayRequest(DateTime utcNow, string appVersion, bool purchaseInProgress)
         {
             if (purchaseInProgress || !PlayedEnough)

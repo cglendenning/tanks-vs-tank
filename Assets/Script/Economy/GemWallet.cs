@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace TreadShred.Economy
 {
-    // Public fields so Unity's JsonUtility can persist it.
     [Serializable]
     public sealed class WalletState
     {
@@ -11,16 +10,11 @@ namespace TreadShred.Economy
         public bool starterGranted;
         public List<string> creditedTransactions = new List<string>();
 
-        // D-037: the Starter Pack was bought (it is never offered again), and when its window opened (UTC ticks; 0 = not yet).
         public bool starterPackBought;
         public long starterPackWindowStartTicks;
-        // D-037-AC-04: its interstitial has opened by itself once; after that only its result-screen callout opens it.
         public bool starterPackShown;
-        // D-037-AC-08: the free test drives of it the player has taken.
         public int starterPackTestDrives;
-        // D-047: the War Chest was bought at least once; it stays on sale (D-047-AC-02).
         public bool warChestBought;
-        // D-047-AC-08: the player has seen the War Chest, so every result screen keeps it one tap away.
         public bool warChestSeen;
     }
 
@@ -39,8 +33,6 @@ namespace TreadShred.Economy
 
     public sealed class GemWallet
     {
-        // Stores redeliver only unconfirmed orders, so a short history of
-        // recent transaction IDs is enough to stop double credits.
         public const int RememberedTransactionLimit = 64;
 
         private readonly IWalletStore store;
@@ -60,7 +52,6 @@ namespace TreadShred.Economy
 
         public bool StarterPackBought => state.starterPackBought;
 
-        /// <summary>D-037-AC-04: the Starter Pack's interstitial has already opened by itself.</summary>
         public bool StarterPackShown => state.starterPackShown;
 
         public void MarkStarterPackShown()
@@ -71,7 +62,6 @@ namespace TreadShred.Economy
             store.Save(state);
         }
 
-        /// <summary>D-037-AC-08: the Starter Pack test drives taken so far.</summary>
         public int StarterPackTestDrives => state.starterPackTestDrives;
 
         public void CountStarterPackTestDrive()
@@ -82,7 +72,6 @@ namespace TreadShred.Economy
         public bool WarChestBought => state.warChestBought;
         public bool WarChestSeen => state.warChestSeen;
 
-        /// <summary>D-047-AC-08: the War Chest has been revealed to the player; saved once.</summary>
         public void MarkWarChestSeen()
         {
             if (state.warChestSeen)
@@ -91,7 +80,6 @@ namespace TreadShred.Economy
             store.Save(state);
         }
 
-        /// <summary>D-037-AC-02: opens the Starter Pack's window at the player's first launch that sells it; never reopens it.</summary>
         public void OpenStarterPackWindow(DateTime utcNow)
         {
             if (state.starterPackWindowStartTicks != 0)
@@ -100,10 +88,6 @@ namespace TreadShred.Economy
             store.Save(state);
         }
 
-        /// <summary>
-        /// D-037-AC-02, D-037-AC-07: time left to buy the Starter Pack: zero once it is bought, before its window opens and
-        /// after it ends. A device clock set back never shows more than the whole window.
-        /// </summary>
         public TimeSpan StarterPackTimeLeft(DateTime utcNow)
         {
             if (state.starterPackBought || state.starterPackWindowStartTicks == 0)
@@ -141,10 +125,8 @@ namespace TreadShred.Economy
                     state.creditedTransactions.RemoveAt(0);
             }
 
-            // D-037-AC-01: a paid order always credits, even a second Starter Pack; buying it ends the offer.
             if (GemCatalog.IsStarterPack(pack))
                 state.starterPackBought = true;
-            // D-047-AC-02: so is the War Chest, whose gems the progression turns into its supply at once.
             if (GemCatalog.IsWarChest(pack))
                 state.warChestBought = true;
             state.balance += pack.Gems;
@@ -152,10 +134,8 @@ namespace TreadShred.Economy
             return CreditResult.Credited;
         }
 
-        // Gems earned in play (milestones); the caller guarantees each reward is paid once.
         public void CreditReward(int gems) => Credit(gems);
 
-        // Gems an undone upgrade spent, returned to the wallet (D-017-AC-06).
         public void Refund(int gems) => Credit(gems);
 
         private void Credit(int gems)
@@ -179,7 +159,6 @@ namespace TreadShred.Economy
             return true;
         }
 
-        /// <summary>D-025-AC-03: takes a restored save as a whole, replacing what is held now.</summary>
         public void Replace(WalletState restored)
         {
             if (restored == null)
@@ -192,8 +171,6 @@ namespace TreadShred.Economy
             state.starterPackTestDrives = restored.starterPackTestDrives;
             state.warChestBought = restored.warChestBought;
             state.warChestSeen = restored.warChestSeen;
-            // A save from before the Starter Pack has no window: the one this install opened stands, so a reinstall that
-            // restores a newer save adopts its original window and never reopens it (D-037-AC-02).
             if (restored.starterPackWindowStartTicks != 0)
                 state.starterPackWindowStartTicks = restored.starterPackWindowStartTicks;
             Commit();

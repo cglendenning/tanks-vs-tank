@@ -20,7 +20,6 @@ namespace TreadShred.Progression
         public bool IsPlayer { get; }
     }
 
-    /// <summary>D-032-AC-02: the top of the platform leaderboard and the player's own entry.</summary>
     public sealed class LeaderboardPage
     {
         public const int TopCount = 25;
@@ -35,7 +34,6 @@ namespace TreadShred.Progression
         public IReadOnlyList<LeaderboardEntry> Top { get; }
         public LeaderboardEntry? Player { get; }
 
-        /// <summary>The player has a rank but is not among the rows shown, so their row goes underneath.</summary>
         public bool PlayerBelowTop
         {
             get
@@ -51,10 +49,6 @@ namespace TreadShred.Progression
             }
         }
 
-        /// <summary>
-        /// The player has a score the public board leaves out although it has room for it: Google Play Games keeps
-        /// private profiles off public leaderboards, and reports their own entry without a rank.
-        /// </summary>
         public bool PlayerHidden
         {
             get
@@ -70,7 +64,6 @@ namespace TreadShred.Progression
             }
         }
 
-        /// <summary>The player's own row goes under the list: ranked below it, or holding a score the list leaves out.</summary>
         public bool ShowsPlayerRow => PlayerBelowTop || (Player.HasValue && Player.Value.Score > 0 && !PlayerListed);
 
         private bool PlayerListed
@@ -86,7 +79,6 @@ namespace TreadShred.Progression
             }
         }
 
-        // An entry without a rank (the player's own, when the platform will not rank it) reads YOU.
         public static string RankText(LeaderboardEntry entry)
         {
             return entry.Rank > 0 ? "#" + CountText.Format(entry.Rank) : "YOU";
@@ -97,7 +89,6 @@ namespace TreadShred.Progression
             return CountText.Format(entry.Score);
         }
 
-        // Platform nicknames in the game's all-caps style, cut to fit a row.
         public static string NameText(LeaderboardEntry entry)
         {
             var name = (entry.Name ?? string.Empty).Trim().ToUpperInvariant();

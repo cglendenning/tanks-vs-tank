@@ -2,10 +2,6 @@ using TreadShred.Economy;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// D-020-AC-06: after a paid revive the game waits on READY?. GO plays the mission's 3-2-1 and play resumes where it
-/// stopped; NOT YET (and the back gesture) opens the pause menu, whose resume plays the 3-2-1 too.
-/// </summary>
 public sealed class TreadShredReadyPanel : MonoBehaviour
 {
     public static TreadShredReadyPanel Show(Font font)

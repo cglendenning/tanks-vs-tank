@@ -7,7 +7,6 @@ public class Count : MonoBehaviour {
     public Text Level;
     private static Count current;
     private bool played;
-	// Use this for initialization
 	void Awake () {
 
         if (PlayerPrefs.HasKey("intro") == false)
@@ -16,17 +15,12 @@ public class Count : MonoBehaviour {
             PlayerPrefs.Save();
         }
 
-            // D-019-AC-03: the campaign number and its tier.
             Level.text = TreadShred.Progression.Campaign.HudLabel(TreadShredProgress.Ensure().CurrentNumber());
             Time.timeScale = 0;
             current = this;
        
 	}
 
-    /// <summary>
-    /// D-020-AC-06: the 3-2-1 again, from 3, before play resumes after a revive or a pause; Letstart resumes play.
-    /// False when the scene has no countdown.
-    /// </summary>
     public static bool Replay()
     {
         if (current == null)
@@ -44,7 +38,6 @@ public class Count : MonoBehaviour {
     public void Letstart()
     {
         Time.timeScale = 1;
-        // The mission's music starts with its first countdown; a replay leaves it playing.
         if (!played)
             MusicManager.instance.InGameTank();
         played = true;

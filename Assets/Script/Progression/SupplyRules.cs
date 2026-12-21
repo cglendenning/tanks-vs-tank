@@ -2,7 +2,6 @@ using System;
 
 namespace TreadShred.Progression
 {
-    /// <summary>D-045: what a player buys with gems.</summary>
     public enum SupplyTrack
     {
         Armor,
@@ -14,11 +13,6 @@ namespace TreadShred.Progression
         Seeker
     }
 
-    /// <summary>
-    /// D-045: everything bought with gems is supply, in units of 100 gems ($0.99) with no cap. Each track that holds any
-    /// runs its own clock: every 5 missions won it uses one of its units up, all tracks at once (owner decision
-    /// 2026-11-15), so a unit is always 5 missions won of its track, whatever else is held.
-    /// </summary>
     public static class SupplyRules
     {
         public const int TrackCount = 7;
@@ -43,10 +37,6 @@ namespace TreadShred.Progression
             return total;
         }
 
-        /// <summary>
-        /// A mission was won: every track that holds any counts it toward its next use and, on its fifth, uses one unit
-        /// up. A track that holds none keeps its clock at zero, so a unit bought later lasts its full 5 missions.
-        /// </summary>
         public static void MissionWon(int[] units, int[] wins)
         {
             for (var track = 0; track < units.Length; track++)
@@ -63,7 +53,6 @@ namespace TreadShred.Progression
             }
         }
 
-        /// <summary>The missions won until <paramref name="track"/>'s last unit is used up if nothing more is bought; 0 when it holds none.</summary>
         public static int MissionsLeft(int[] units, int[] wins, SupplyTrack track) =>
             units[(int)track] <= 0 ? 0 : units[(int)track] * MissionsPerUse - wins[(int)track];
     }

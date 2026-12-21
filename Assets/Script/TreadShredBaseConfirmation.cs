@@ -1,10 +1,6 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Confirmation gate for leaving an active run from the BASE command.
-/// The dialog is authored into Canvas.prefab by the editor visual-refresh
-/// script, while this component owns the safe runtime behavior.
-/// </summary>
 public class TreadShredBaseConfirmation : MonoBehaviour
 {
     public GameObject dialogRoot;
@@ -32,7 +28,7 @@ public class TreadShredBaseConfirmation : MonoBehaviour
         if (dialogRoot != null)
             dialogRoot.SetActive(false);
 
-        var managerButton = FindObjectOfType<ManagerButton>();
+        var managerButton = FindFirstObjectByType<ManagerButton>();
         if (managerButton != null)
         {
             managerButton.LoadMenu();
@@ -45,7 +41,6 @@ public class TreadShredBaseConfirmation : MonoBehaviour
             return;
         }
 
-        // Keep the command safe if a future scene does not include LoadLv.
-        Application.LoadLevel("Start");
+        SceneManager.LoadScene("Start");
     }
 }

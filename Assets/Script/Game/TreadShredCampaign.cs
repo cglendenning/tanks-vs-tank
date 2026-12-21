@@ -3,11 +3,6 @@ using TreadShred.Progression;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// D-019: plays campaign missions. A mission number sets its tier and loads its map; the first mission of a tier the
-/// player has just been promoted into plays the promotion first (D-019-AC-05). After Mission 120 the mission list says
-/// the campaign is cleared (D-019-AC-04).
-/// </summary>
 public static class TreadShredCampaign
 {
     internal const string ClearedKey = "TreadShredCampaignClearedPending";
@@ -17,7 +12,6 @@ public static class TreadShredCampaign
         var progress = TreadShredProgress.Ensure();
         var tier = Campaign.TierOf(number);
         progress.SelectTier(tier);
-        // A promotion the victory screen never got to play (the app closed first) plays before the tier's first mission.
         if (progress.PendingPromotion == tier && Campaign.MapOf(number) == 1)
         {
             TakePromotion();
@@ -27,7 +21,6 @@ public static class TreadShredCampaign
         Load(number);
     }
 
-    /// <summary>D-019-AC-05: the promotion due (Mission 40 or 80 just cleared for the first time), taken so it plays once.</summary>
     public static DifficultyTier? TakePromotion()
     {
         var progress = TreadShredProgress.Ensure();
@@ -37,7 +30,6 @@ public static class TreadShredCampaign
         return due;
     }
 
-    /// <summary>NEXT MISSION: the following mission number, or the mission list after the last one.</summary>
     public static void Next()
     {
         var number = TreadShredProgress.Ensure().CurrentNumber();

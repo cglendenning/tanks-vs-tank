@@ -1,21 +1,15 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Firebase;
 using Firebase.Analytics;
 using Firebase.Extensions;
 using TreadShred.Analytics;
 using UnityEngine;
 
-/// <summary>
-/// D-021: sends game events to Firebase Analytics through AnalyticsDispatcher,
-/// which queues until Firebase is ready and never lets a failure reach gameplay.
-/// </summary>
 public static class TreadShredAnalytics
 {
     private static readonly AnalyticsDispatcher dispatcher = new AnalyticsDispatcher(Send, Debug.LogWarning);
 
-    // User properties set before Firebase is ready, applied once it is (attribution can answer first).
     private static readonly Dictionary<string, string> pendingProperties = new Dictionary<string, string>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -28,8 +22,6 @@ public static class TreadShredAnalytics
                 Debug.LogWarning("[Analytics] Firebase unavailable: " + (task.Exception?.Message ?? task.Result.ToString()));
                 return;
             }
-            // D-021-AC-06: start Analytics now, as Android does at launch. On iOS it otherwise waits for the first event, so
-            // an install whose player never starts a mission records no first open (and Google Ads sees no iPhone install).
             FirebaseAnalytics.SetAnalyticsCollectionEnabled(true);
             Debug.Log("[Analytics] Firebase ready; sending " + dispatcher.Queued + " queued events");
             dispatcher.MarkReady();
@@ -68,7 +60,12 @@ public static class TreadShredAnalytics
 
     private static void Send(AnalyticsEvent analyticsEvent)
     {
-        FirebaseAnalytics.LogEvent(analyticsEvent.Name, analyticsEvent.Parameters.Select(ToParameter).ToArray());
+        var source = analyticsEvent.Parameters;
+        var parameters = new Parameter[source.Count];
+        var index = 0;
+        foreach (var entry in source)
+            parameters[index++] = ToParameter(entry);
+        FirebaseAnalytics.LogEvent(analyticsEvent.Name, parameters);
     }
 
     private static Parameter ToParameter(KeyValuePair<string, object> entry)

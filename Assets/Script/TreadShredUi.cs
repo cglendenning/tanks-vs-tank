@@ -2,10 +2,6 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
-/// <summary>
-/// Builders for the panels Tread Shred creates at runtime (result-screen
-/// offers, settings), so they share one look.
-/// </summary>
 public static class TreadShredUi
 {
     public static readonly Color PanelColor = new Color(0.015f, 0.035f, 0.045f, 0.94f);
@@ -14,9 +10,6 @@ public static class TreadShredUi
     public static readonly Color DetailColor = new Color(0.78f, 0.86f, 0.88f, 1f);
     private static readonly Color ButtonColor = new Color(0.08f, 0.14f, 0.16f, 0.98f);
 
-    // The first font used by existing text under root, so new labels match.
-    // A full-screen landscape canvas above the scene, scaled by height so
-    // layouts fit phones and iPads. Without taps it never blocks input.
     public static RectTransform CreateOverlay(string name, int sortingOrder, bool receivesTaps = true,
         Transform parent = null)
     {
@@ -35,7 +28,6 @@ public static class TreadShredUi
         return (RectTransform)root.transform;
     }
 
-    // Dims everything behind a dialog and swallows taps meant for it.
     public static RectTransform CreateBackdrop(RectTransform root, float opacity)
     {
         var backdrop = new GameObject("Backdrop", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
@@ -117,7 +109,6 @@ public static class TreadShredUi
         return button;
     }
 
-    // Every button's own look; the D-038 weapon toggle returns a side to it when that weapon is put away.
     public static void StyleStandard(Button button)
     {
         button.targetGraphic.color = ButtonColor;
@@ -129,7 +120,6 @@ public static class TreadShredUi
         button.GetComponent<Outline>().effectColor = AccentColor;
     }
 
-    // The one button a screen most wants tapped (the Starter Pack's buy buttons, D-037): a solid accent fill.
     public static readonly Color PrimaryFill = new Color(0.86f, 0.3f, 0.06f, 1f);
 
     public static void StylePrimary(Button button)
@@ -143,8 +133,6 @@ public static class TreadShredUi
         button.GetComponent<Outline>().effectColor = TitleColor;
     }
 
-    // Text that could outgrow its box (button labels, nicknames, device-dependent values) shrinks
-    // to fit, down to minSize, instead of spilling past it.
     public static void ShrinkToFit(Text text, int minSize)
     {
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -154,8 +142,6 @@ public static class TreadShredUi
         text.resizeTextMinSize = Mathf.Max(1, minSize);
     }
 
-    // Keeps a label reading right side up when its parent is rotated or mirrored (an icon reused
-    // for the opposite direction, for example).
     public static void KeepUpright(Transform label)
     {
         var canvas = label.GetComponentInParent<Canvas>();
@@ -165,7 +151,6 @@ public static class TreadShredUi
         label.localScale = new Vector3(lossy.x < 0f ? -local.x : local.x, lossy.y < 0f ? -local.y : local.y, local.z);
     }
 
-    // Turns every flipped label under root right side up.
     public static void KeepLabelsUpright(Transform root)
     {
         var canvas = root.GetComponentInParent<Canvas>();

@@ -16,8 +16,6 @@ public class ManagerButton : MonoBehaviour {
     public GameObject CountObj;
   
     
-    // D-040: NEXT MISSION is the strongest "more" a player gives, so an offer opens first; NO THANKS, PLAY (or a
-    // finished purchase) goes on to the mission.
     public void NextLv()
     {
         if (TreadShredNextMissionOffer.ShowBeforeNext(TreadShredUi.FindFont(GameObject.Find("Canvas")), LoadNextMission))
@@ -25,21 +23,20 @@ public class ManagerButton : MonoBehaviour {
         LoadNextMission();
     }
 
-    // D-019-AC-04: the next mission number, 40 to 41 and 80 to 81; after 120 the mission list.
     private void LoadNextMission() => TreadShredCampaign.Next();
 
     public void Retry()
     {
-        string level = Application.loadedLevelName;
+        string level = SceneManager.GetActiveScene().name;
         ManagerScore.BeginNewRun();
-        Application.LoadLevel(level);
+        SceneManager.LoadScene(level);
     }
 
     public void LoadMenu()
     {
         ManagerScore.EndRun();
         Time.timeScale = 1;
-        Application.LoadLevel("Start");
+        SceneManager.LoadScene("Start");
     }
 
     public void PauseGame()
@@ -63,7 +60,6 @@ public class ManagerButton : MonoBehaviour {
             PauseGameObj.SetActive(false);
             TreadShredOverdriveBadge.SetVisible(true);
             TreadShredMissionLabel.SetVisible(true);
-            // D-020-AC-06: play resumes after the 3-2-1, never straight into fire; the weapon button returns with it.
             if (!Count.Replay())
             {
                 Debug.LogWarning("[Pause] no countdown in this scene; play resumes at once");

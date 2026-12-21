@@ -37,12 +37,7 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
 
     private void Build(RectTransform root)
     {
-        var backdrop = new GameObject("Backdrop", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-        backdrop.SetParent(root, false);
-        backdrop.anchorMin = Vector2.zero;
-        backdrop.anchorMax = Vector2.one;
-        backdrop.offsetMin = backdrop.offsetMax = Vector2.zero;
-        backdrop.GetComponent<Image>().color = new Color(0.01f, 0.02f, 0.03f, 0.95f);
+        var backdrop = TreadShredUi.CreateBackdrop(root, 0.95f);
 
         TreadShredUi.CreateText("UPGRADES", backdrop, new Vector2(0f, 420f), new Vector2(900f, 90f), 72, font)
             .color = TreadShredUi.TitleColor;

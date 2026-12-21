@@ -28,19 +28,15 @@ namespace TreadShred.Progression
         public float EnemySpeed { get; }
         public int Coins { get; }
 
-        /// <summary>D-019-AC-02: how much more often enemies fire than on Recruit.</summary>
         public float EnemyFireRate { get; }
     }
 
-    // Values mirror contracts/rules.json in the specification repository
-    // (R-UPGRADE-TRACKS, R-COINS, R-DIFFICULTY-TIERS, R-GEM-MILESTONES, R-REVIVE).
     public static class ProgressionRules
     {
         public const int MissionCount = 40;
         public const int LevelsPerTrack = 10;
         public const int CostStepCoins = 200;
 
-        /// <summary>D-017-AC-03 (R-UPGRADE-TRACKS gem_only_tracks): armor, the survival stat, is bought only with gems.</summary>
         public static bool GemOnly(UpgradeTrack track) => track == UpgradeTrack.Armor;
 
         public const int BaseArmorHits = 3;
@@ -104,7 +100,6 @@ namespace TreadShred.Progression
         }
     }
 
-    // R-IMPACT combat feedback timings, in seconds (D-027).
     public static class ImpactRules
     {
         public const float ShakeOnHitTaken = 0.15f;
