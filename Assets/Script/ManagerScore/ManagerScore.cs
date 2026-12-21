@@ -59,15 +59,15 @@ public class ManagerScore : MonoBehaviour
         Medel.SetActive(false);
 
         instance = this;
+        if (CanvasGame == null)
+        {
+            CanvasGame = GameObject.Find("Canvas");
+        }
         RelabelFreeRetry();
         TreadShredReviewPrompt.MissionStarted();
         SumEmnemy = CountEmnemy;
         TreadShredWaves.Begin(this);
         LogMissionStart();
-        if (CanvasGame == null)
-        {
-            CanvasGame = GameObject.Find("Canvas");
-        }
         KillScore = CanvasGame.transform.GetChild(5).gameObject.transform.GetChild(0).gameObject.GetComponent<Text>();
 
         if (PlayerPrefs.HasKey("CountKill") == false)
@@ -540,9 +540,10 @@ public class ManagerScore : MonoBehaviour
 
     private void RelabelFreeRetry()
     {
-        if (VictoryofFail == null)
-            return;
-        foreach (var label in VictoryofFail.GetComponentsInChildren<Text>(true))
+        var labels = CanvasGame != null
+            ? CanvasGame.GetComponentsInChildren<Text>(true)
+            : FindObjectsByType<Text>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (var label in labels)
         {
             if (label.text == OfferLabels.SceneRetryLabel)
                 label.text = OfferLabels.Retry;
