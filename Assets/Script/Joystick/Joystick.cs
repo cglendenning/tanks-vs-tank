@@ -31,15 +31,10 @@ public class Joystick : MonoBehaviour, IDragHandler, IPointerUpHandler, IPointer
             pos.x = (pos.x/bgImg.rectTransform.sizeDelta.x);
             pos.y = (pos.y/bgImg.rectTransform.sizeDelta.y);
 
-            //Debug.Log(pos);
-
             inputvector = new Vector3(pos.x,0,pos.y);
 
             inputvector = (inputvector.magnitude > 1.0f) ? inputvector.normalized : inputvector;
 
-           // Debug.Log(inputvector);
-
-            // Move Joysick Img;
             joystickImg.rectTransform.anchoredPosition =
                 new Vector3(inputvector.x * (bgImg.rectTransform.sizeDelta.x/2), inputvector.z * (bgImg.rectTransform.sizeDelta.y/2));
 

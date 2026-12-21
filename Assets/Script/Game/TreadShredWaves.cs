@@ -66,8 +66,6 @@ public sealed class TreadShredWaves : MonoBehaviour
             Debug.LogWarning("[Waves] the map counts " + score.CountEmnemy + " enemies but has " + current.templates.Count);
     }
 
-    public static int WavesLeft => current != null ? current.wavesLeft : 0;
-
     public static void EnemyDestroyed()
     {
         if (current == null)

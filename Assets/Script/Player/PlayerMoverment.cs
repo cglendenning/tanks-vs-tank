@@ -1,7 +1,7 @@
-﻿using UnityEngine;
-using System.Collections;
-using UnityEngine.EventSystems;
+﻿using System.Collections;
 using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class PlayerMoverment : MonoBehaviour
@@ -26,10 +26,6 @@ public class PlayerMoverment : MonoBehaviour
     private BoxCollider playerBoxCollider;
     private Collider playerCollider;
     private ThrowSimulation throwSimulation;
-    private GameObject cachedBulletPrefab;
-    private Rigidbody cachedBulletBody;
-    private GameObject cachedBulletFindPrefab;
-    private Rigidbody cachedBulletFindBody;
 
     [SerializeField] private bool enforceArenaBounds = true;
     [SerializeField] private float arenaBoundaryInset = 0.05f;
@@ -44,7 +40,6 @@ public class PlayerMoverment : MonoBehaviour
     public Transform pointbullet;
     public GameObject Bullet3;
     public GameObject BulletFind;
-    public GameObject Ex;
     public GameObject ExTank;
     public List<GameObject> Heart = new List<GameObject>();
     public GameObject StyteBullet;
@@ -85,7 +80,6 @@ public class PlayerMoverment : MonoBehaviour
         playerBoxCollider = GetComponent<BoxCollider>();
         playerCollider = GetComponent<Collider>();
         throwSimulation = GetComponent<ThrowSimulation>();
-        CacheProjectileBodies();
         if (_playerRigidbody != null)
         {
             _playerRigidbody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -180,20 +174,6 @@ public class PlayerMoverment : MonoBehaviour
             body.localPosition = bodyRestLocalPosition + recoilDirectionLocal * (BodyRecoilDistance * factor);
     }
 
-    private void CacheProjectileBodies()
-    {
-        if (cachedBulletPrefab != Bullet)
-        {
-            cachedBulletPrefab = Bullet;
-            cachedBulletBody = Bullet != null ? Bullet.GetComponent<Rigidbody>() : null;
-        }
-        if (cachedBulletFindPrefab != BulletFind)
-        {
-            cachedBulletFindPrefab = BulletFind;
-            cachedBulletFindBody = BulletFind != null ? BulletFind.GetComponent<Rigidbody>() : null;
-        }
-    }
-
     public bool isstop;
 
     private void FixedUpdate()
@@ -207,14 +187,11 @@ public class PlayerMoverment : MonoBehaviour
         }
     }
 
-    float raydistane;
-
     public float timercountup;
     public int countbullet = 0;
     bool canbullet;
     private bool overdriveActive;
     private int missionArmorHits;
-    bool isnotoverobject;
     public Vector3 Velocity { get; private set; }
     private Vector3 lastPosition;
     private bool moved;
@@ -251,17 +228,11 @@ public class PlayerMoverment : MonoBehaviour
                     {
                         if (EventSystem.current.IsPointerOverGameObject(touch.fingerId) == false)
                             TryFireFromScreen(touch.position, checkUiAfterGate: false);
-                        isnotoverobject = false;
                     }
                 }
             }
-            else
-            {
-                isnotoverobject = false;
-            }
 
-            if (isnotoverobject == false)
-                countTimeButtonUp = true;
+            countTimeButtonUp = true;
         }
         else
         {
@@ -294,7 +265,6 @@ public class PlayerMoverment : MonoBehaviour
             countTimeButtonUp = false;
             timercountup = 0f;
             countbullet++;
-            isnotoverobject = true;
             ManagerScore.instance.CurCountbullet++;
             if (checkUiAfterGate && EventSystem.current.IsPointerOverGameObject())
                 return;
@@ -302,8 +272,8 @@ public class PlayerMoverment : MonoBehaviour
             var cam = viewCamera != null ? viewCamera : Camera.main;
             Ray ray = cam.ScreenPointToRay(screenPosition);
             Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
-            if (groundPlane.Raycast(ray, out raydistane))
-                FireAt(ray.GetPoint(raydistane));
+            if (groundPlane.Raycast(ray, out var rayDistance))
+                FireAt(ray.GetPoint(rayDistance));
         }
         else
         {
@@ -405,22 +375,18 @@ public class PlayerMoverment : MonoBehaviour
 
     private void SpawnRound(Vector3 target, Vector3 spawnOffset)
     {
-        CacheProjectileBodies();
         var origin = pointbullet.position + spawnOffset;
         switch (typeplayer)
         {
             case PlayerType.banthang:
             {
                 var velocity = (target - pointbullet.position).normalized * 15f;
-                if (cachedBulletBody != null)
+                var pooled = ProjectileImpact.AcquireShell(Bullet, origin, pointbullet.rotation);
+                if (pooled != null)
                 {
-                    var projectileBody = Instantiate(cachedBulletBody, origin, pointbullet.rotation);
-                    projectileBody.linearVelocity = velocity;
-                }
-                else
-                {
-                    var projectile = Instantiate(Bullet, origin, pointbullet.rotation);
-                    projectile.GetComponent<Rigidbody>().linearVelocity = velocity;
+                    if (pooled.Body != null)
+                        pooled.Body.linearVelocity = velocity;
+                    pooled.NotifyLaunched();
                 }
                 break;
             }
@@ -428,20 +394,17 @@ public class PlayerMoverment : MonoBehaviour
                 (throwSimulation != null ? throwSimulation : GetComponent<ThrowSimulation>()).CallFromPlayer(target);
                 break;
             case PlayerType.bandan3:
-                Instantiate(Bullet3, origin, pointbullet.rotation);
+                ProjectileImpact.AcquireShell(Bullet3, origin, pointbullet.rotation);
                 break;
             case PlayerType.bandanduoi:
             {
                 var velocity = (target - pointbullet.position).normalized * 10f;
-                if (cachedBulletFindBody != null)
+                var pooled = ProjectileImpact.AcquireShell(BulletFind, origin, pointbullet.rotation);
+                if (pooled != null)
                 {
-                    var projectileBody = Instantiate(cachedBulletFindBody, origin, pointbullet.rotation);
-                    projectileBody.linearVelocity = velocity;
-                }
-                else
-                {
-                    var projectile = Instantiate(BulletFind, origin, pointbullet.rotation);
-                    projectile.GetComponent<Rigidbody>().linearVelocity = velocity;
+                    if (pooled.Body != null)
+                        pooled.Body.linearVelocity = velocity;
+                    pooled.NotifyLaunched();
                 }
                 break;
             }
@@ -525,25 +488,19 @@ public class PlayerMoverment : MonoBehaviour
 
     public void Die()
     {
-        {
-            MusicManager.instance.ExplosionTank();
-            ManagerScore.instance.Rung();
-            TreadShredExplosions.PlayTankExplosion(transform.position, 2.4f);
-            ManagerScore.instance.CaculaterScore(false);
-            ManagerScore.instance.Failure();
+        MusicManager.instance.ExplosionTank();
+        ManagerScore.instance.Rung();
+        TreadShredExplosions.PlayTankExplosion(transform.position, 2.4f);
+        ManagerScore.instance.CaculaterScore(false);
+        ManagerScore.instance.Failure();
 
-            var box = playerBoxCollider != null ? playerBoxCollider : GetComponent<BoxCollider>();
-            if (box != null)
-                box.enabled = false;
-            transform.GetChild(0).gameObject.transform.GetChild(0).GetComponent<MeshRenderer>().enabled = false;
-            transform.GetChild(1).gameObject.GetComponent<MeshRenderer>().enabled = false;
-            transform.GetChild(2).gameObject.GetComponent<MeshRenderer>().enabled = false;
-
-            transform.GetChild(0).gameObject.SetActive(false);
-            transform.GetChild(1).gameObject.SetActive(false);
-            transform.GetChild(2).gameObject.SetActive(false);
-            Destroy(gameObject, 4f);
-        }
+        var box = playerBoxCollider != null ? playerBoxCollider : GetComponent<BoxCollider>();
+        if (box != null)
+            box.enabled = false;
+        transform.GetChild(0).gameObject.SetActive(false);
+        transform.GetChild(1).gameObject.SetActive(false);
+        transform.GetChild(2).gameObject.SetActive(false);
+        Destroy(gameObject, 4f);
     }
 
     IEnumerator DelayHeath()

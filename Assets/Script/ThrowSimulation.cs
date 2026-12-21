@@ -1,5 +1,5 @@
-﻿using UnityEngine;
-using System.Collections;
+﻿using System.Collections;
+using UnityEngine;
 
 public class ThrowSimulation : MonoBehaviour
 {
@@ -8,7 +8,6 @@ public class ThrowSimulation : MonoBehaviour
     public Transform Target;
     public float firingAngle = 45.0f;
     public float gravity = 9.8f;
-    public Transform Projectile;
     public Transform myTransform;
     public float timecount;
     public float timedelay;
@@ -43,7 +42,7 @@ public class ThrowSimulation : MonoBehaviour
             if (timecount > timedelay)
             {
                 timecount = 0f;
-                StartCoroutine(SimulateProjectile2(pooled: false));
+                StartCoroutine(SimulateProjectile2());
             }
         }
     }
@@ -51,24 +50,18 @@ public class ThrowSimulation : MonoBehaviour
     public void CallFromPlayer(Vector3 target)
     {
         Target.position = target;
-        StartCoroutine(SimulateProjectile2(pooled: true));
+        StartCoroutine(SimulateProjectile2());
     }
 
-    IEnumerator SimulateProjectile2(bool pooled)
+    IEnumerator SimulateProjectile2()
     {
-        GameObject shell;
-        ProjectileImpact.PooledArcShell pooledShell = null;
-        var generation = 0;
-        if (pooled)
-        {
-            pooledShell = ProjectileImpact.AcquireArcShell(Bullet, myTransform.position, out generation);
-            shell = pooledShell.gameObject;
-        }
-        else
-        {
-            shell = Instantiate(Bullet, myTransform.position, Quaternion.identity);
-            shell.SetActive(true);
-        }
+        if (Bullet == null || myTransform == null || Target == null)
+            yield break;
+
+        var pooledShell = ProjectileImpact.AcquireShell(Bullet, myTransform.position, Quaternion.identity, out var generation);
+        if (pooledShell == null)
+            yield break;
+        var shell = pooledShell.gameObject;
 
         var targetDistance = Vector3.Distance(shell.transform.position, Target.position);
         var angleRad = firingAngle * Mathf.Deg2Rad;
@@ -81,7 +74,7 @@ public class ThrowSimulation : MonoBehaviour
         shell.transform.rotation = Quaternion.LookRotation(Target.position - shell.transform.position);
 
         var elapsed = 0f;
-        while (elapsed < flightDuration && (pooled ? pooledShell != null && pooledShell.IsAlive(generation) : shell != null))
+        while (elapsed < flightDuration && pooledShell.IsAlive(generation))
         {
             var dt = Time.deltaTime;
             shell.transform.Translate(0f, (vy - gravity * elapsed) * dt, vx * dt);
@@ -89,14 +82,11 @@ public class ThrowSimulation : MonoBehaviour
             yield return null;
         }
 
-        if (pooled ? pooledShell == null || !pooledShell.IsAlive(generation) : shell == null)
+        if (!pooledShell.IsAlive(generation))
             yield break;
 
         var explosionPosition = shell.transform.position + new Vector3(0f, 2f, 0f);
-        if (pooled)
-            pooledShell.Release();
-        else
-            Destroy(shell);
+        pooledShell.Release();
         if (MusicManager.instance != null)
             MusicManager.instance.ExplosionTank();
         if (PrefabExplosionBullet != null)

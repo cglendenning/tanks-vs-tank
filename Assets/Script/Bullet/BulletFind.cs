@@ -12,17 +12,38 @@ public class BulletFind : MonoBehaviour
     bool notagent = true;
     bool iscatched;
     bool completed = true;
+    bool isFindEnemy;
     float nextRepathTime;
 
     public GameObject PrefabExplosionBullet;
     public GameObject PrefabExplosionTank;
 
+    void Awake()
+    {
+        agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
+    }
+
     void Start()
     {
-        if (CompareTag("findplayer"))
-            Target = GameObject.FindWithTag("player");
+        InitTargetAndRole();
+    }
 
-        agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
+    internal void ResetForPool()
+    {
+        Target = null;
+        timmecount = 0f;
+        notagent = true;
+        iscatched = false;
+        completed = true;
+        nextRepathTime = 0f;
+        InitTargetAndRole();
+    }
+
+    private void InitTargetAndRole()
+    {
+        isFindEnemy = CompareTag("findemnemy");
+        if (CompareTag("findplayer"))
+            Target = PlayerMoverment.instance != null ? PlayerMoverment.instance.gameObject : GameObject.FindWithTag("player");
     }
 
     void Update()
@@ -31,7 +52,7 @@ public class BulletFind : MonoBehaviour
         if (timmecount > timedelay)
         {
             notagent = false;
-            ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+            ProjectileImpact.Burst(gameObject);
             return;
         }
 
@@ -41,12 +62,13 @@ public class BulletFind : MonoBehaviour
             if (Time.time >= nextRepathTime)
             {
                 nextRepathTime = Time.time + RepathInterval;
-                agent.SetDestination(Target.transform.position);
+                if (agent != null && agent.enabled && agent.isOnNavMesh)
+                    agent.SetDestination(Target.transform.position);
             }
         }
-        else if (CompareTag("findemnemy") && Target == null && iscatched)
+        else if (isFindEnemy && Target == null && iscatched)
         {
-            ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+            ProjectileImpact.Burst(gameObject);
         }
     }
 
@@ -56,12 +78,12 @@ public class BulletFind : MonoBehaviour
         {
             if (other.CompareTag("thanh"))
             {
-                ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+                ProjectileImpact.Burst(gameObject);
             }
             else if (other.CompareTag("player"))
             {
                 PlayerMoverment.instance.DeadPlayer(1);
-                ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+                ProjectileImpact.Burst(gameObject);
             }
             return;
         }
@@ -71,30 +93,27 @@ public class BulletFind : MonoBehaviour
 
         if (other.CompareTag("thanh"))
         {
-            ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+            ProjectileImpact.Burst(gameObject);
             return;
         }
 
-        if (ProjectileImpact.TryDamageEnemy(gameObject, other, PrefabExplosionBullet))
+        if (ProjectileImpact.TryDamageEnemy(gameObject, other))
             return;
 
         if (!other.CompareTag("targetMask"))
             return;
 
-        // D-046-AC-06: on Veteran and Elite a target takes the tier's health; a hit it survives only bursts the shell.
         if (TreadShredTargetHealth.Survives(other.gameObject))
         {
-            ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+            ProjectileImpact.Burst(gameObject);
             return;
         }
 
-        // D-032-AC-01: completed stops this round counting twice; ClaimKill stops two rounds counting one enemy.
         if (completed && ManagerScore.instance.ClaimKill(other.gameObject))
         {
             completed = false;
             ManagerScore.instance.CurDieEmnemy += 1;
-            TreadShredImpact.Kill(other.transform.position, other.gameObject, PrefabExplosionTank);
-            ProjectileImpact.CompleteKill(gameObject, other.gameObject, PrefabExplosionTank, PrefabExplosionBullet);
+            ProjectileImpact.CommitTargetKill(gameObject, other.gameObject, PrefabExplosionTank);
         }
     }
 }

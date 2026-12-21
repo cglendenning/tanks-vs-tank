@@ -1,11 +1,14 @@
 ﻿using UnityEngine;
-using System.Collections;
 
-public class BulletRed : MonoBehaviour {
-
+public class BulletRed : MonoBehaviour
+{
     private bool hitPlayer;
 
-    // D-017-AC-09: the lob shell that clears walls takes one hit of armor, like every enemy shell, and only once.
+    internal void ResetForPool()
+    {
+        hitPlayer = false;
+    }
+
     void OnCollisionEnter(Collision collision)
     {
         if (collision.gameObject.tag == "player" && !hitPlayer)
@@ -13,6 +16,5 @@ public class BulletRed : MonoBehaviour {
             hitPlayer = true;
             PlayerMoverment.instance.DeadPlayer(1);
         }
-
     }
 }

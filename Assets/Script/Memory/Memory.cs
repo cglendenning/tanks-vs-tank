@@ -17,8 +17,6 @@ public class Memory : MonoBehaviour
     public List<GameObject> ListImageWhite = new List<GameObject>();
     public List<GameObject> ListImageBlack = new List<GameObject>();
 
-    public int LevelChoosed;
-
     private const float LabelInset = 40f;
     private const float IconGap = 20f;
     private const float RowPlaySize = 144f;
@@ -114,12 +112,6 @@ public class Memory : MonoBehaviour
                 PlayerPrefs.SetFloat(levelKey, 0);
                 prefsChanged = true;
             }
-            var scoreKey = "Lvs" + missionNumber;
-            if (!PlayerPrefs.HasKey(scoreKey))
-            {
-                PlayerPrefs.SetFloat(scoreKey, 0);
-                prefsChanged = true;
-            }
 
             var cleared = MissionCleared(missionNumber);
             var icons = ListButton[i].transform.GetChild(3);
@@ -167,7 +159,7 @@ public class Memory : MonoBehaviour
         var row = ListButton[mission - 1].transform;
         if (row.Find("Medel/Lock").gameObject.activeSelf)
             return;
-        LevelChoosed = indexsence = mission;
+        indexsence = mission;
         for (int i = 0; i < ListButton.Count; i++)
         {
             var isSelected = i == mission - 1;

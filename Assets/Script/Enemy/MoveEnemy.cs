@@ -13,14 +13,12 @@ public class MoveEnemy : MonoBehaviour
         duoiphai,
         duoitrai,
         idel,
-        tuantra,
-        truykich
+        tuantra
     }
 
     private const float RepathInterval = 0.2f;
 
     public DirectionRandom Dir = DirectionRandom.idel;
-    public float speedtuantra;
     public float speedvelocity;
     public int indexdir;
     public int ratetruyduoi;
@@ -38,12 +36,13 @@ public class MoveEnemy : MonoBehaviour
         body = transform.childCount > 1 ? transform.GetChild(1) : null;
         indexdir = 9;
         InvokeRepeating(nameof(RandomDir), 1f, 3f);
-        player = GameObject.FindGameObjectWithTag("player");
+        player = PlayerMoverment.instance != null
+            ? PlayerMoverment.instance.gameObject
+            : GameObject.FindGameObjectWithTag("player");
         agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
         agent.enabled = false;
         var speed = TreadShredProgress.Ensure().TierModifiers.EnemySpeed;
         speedvelocity *= speed;
-        speedtuantra *= speed;
         agent.speed *= speed;
     }
 
@@ -77,7 +76,8 @@ public class MoveEnemy : MonoBehaviour
                 rb.linearVelocity = new Vector3(-speedvelocity, current.y, -speedvelocity);
                 break;
             case DirectionRandom.idel:
-                rb.linearVelocity = Vector3.zero;
+                if (current.sqrMagnitude > 0.0001f)
+                    rb.linearVelocity = Vector3.zero;
                 break;
             case DirectionRandom.tuantra:
                 if (player != null && Time.time >= nextRepathTime)

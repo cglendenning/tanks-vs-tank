@@ -8,13 +8,25 @@ public class Bullet : MonoBehaviour
     public GameObject PrefabExplosionTank;
     public GameObject PrefabExplosionBullet;
 
-    void Start()
+    void Awake()
     {
         rb = GetComponent<Rigidbody>();
     }
 
-    void Update()
+    void Start()
     {
+        OrientToVelocity();
+    }
+
+    internal void ResetForPool()
+    {
+        bulletexplosion = false;
+    }
+
+    internal void OrientToVelocity()
+    {
+        if (rb == null)
+            rb = GetComponent<Rigidbody>();
         if (rb != null && rb.linearVelocity.sqrMagnitude > 0.0001f)
             transform.rotation = Quaternion.LookRotation(rb.linearVelocity);
     }
@@ -25,37 +37,39 @@ public class Bullet : MonoBehaviour
             return;
 
         if (bulletexplosion)
-            ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+        {
+            ProjectileImpact.Burst(gameObject);
+        }
         else
+        {
             bulletexplosion = true;
+            OrientToVelocity();
+        }
     }
 
     void OnTriggerEnter(Collider other)
     {
         if (CompareTag("bulletplayer"))
         {
-            if (ProjectileImpact.TryDamageEnemy(gameObject, other, PrefabExplosionBullet))
+            if (ProjectileImpact.TryDamageEnemy(gameObject, other))
                 return;
 
             if (!other.CompareTag("targetMask"))
                 return;
 
-            // D-046-AC-06: on Veteran and Elite a target takes the tier's health; a hit it survives only bursts the shell.
-            // D-032-AC-01: ClaimKill stops a second collider or Overdrive round counting one enemy twice.
             if (TreadShredTargetHealth.Survives(other.gameObject) || !ManagerScore.instance.ClaimKill(other.gameObject))
             {
-                ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+                ProjectileImpact.Burst(gameObject);
                 return;
             }
 
             ManagerScore.instance.CurDieEmnemy += 1;
-            TreadShredImpact.Kill(other.transform.position, other.gameObject, PrefabExplosionTank);
-            ProjectileImpact.CompleteKill(gameObject, other.gameObject, PrefabExplosionTank, PrefabExplosionBullet);
+            ProjectileImpact.CommitTargetKill(gameObject, other.gameObject, PrefabExplosionTank);
         }
         else if (CompareTag("bulletemnemy") && other.CompareTag("player"))
         {
             PlayerMoverment.instance.DeadPlayer(1);
-            ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+            ProjectileImpact.Burst(gameObject);
         }
     }
 }

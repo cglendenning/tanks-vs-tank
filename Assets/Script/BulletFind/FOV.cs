@@ -1,6 +1,5 @@
-﻿using UnityEngine;
-using System.Collections;
-using System.Collections.Generic;
+﻿using System.Collections;
+using UnityEngine;
 
 public class FOV : MonoBehaviour
 {
@@ -14,34 +13,38 @@ public class FOV : MonoBehaviour
     public LayerMask targetMask;
     public LayerMask obstacleMask;
 
-    public List<Transform> visibelTarget = new List<Transform>();
-
     private readonly Collider[] overlapBuffer = new Collider[32];
     private BulletFind bulletFind;
     private Rigidbody rb;
     private bool choosed = true;
     private bool isspeed = true;
 
-    void Start()
+    void Awake()
     {
         bulletFind = GetComponent<BulletFind>();
         rb = GetComponent<Rigidbody>();
+    }
+
+    void OnEnable()
+    {
+        isspeed = true;
+        choosed = CompareTag("findemnemy");
         StartCoroutine(FindTargetWithDelay());
     }
 
     IEnumerator FindTargetWithDelay()
     {
-        while (true)
+        while (choosed || isspeed)
         {
             yield return ScanWait;
             FindVisibalTarget();
+            if (!choosed && !isspeed)
+                yield break;
         }
     }
 
     void FindVisibalTarget()
     {
-        visibelTarget.Clear();
-
         var count = Physics.OverlapSphereNonAlloc(transform.position, viewRadius, overlapBuffer, targetMask);
         var halfAngle = viewAngel * 0.5f;
         for (int i = 0; i < count; i++)
@@ -57,7 +60,7 @@ public class FOV : MonoBehaviour
                     if (isspeed)
                         StartCoroutine(SpeedSlow());
 
-                    if (CompareTag("findemnemy") && choosed)
+                    if (choosed)
                     {
                         choosed = false;
                         if (bulletFind != null)

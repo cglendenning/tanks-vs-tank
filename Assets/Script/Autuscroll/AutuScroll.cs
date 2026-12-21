@@ -9,7 +9,6 @@ public class AutuScroll : MonoBehaviour
 
     public static AutuScroll instance;
     public ScrollRect myScrollRect;
-    public Scrollbar newScrollBar;
     public bool ismove;
 
     public void Start()

@@ -30,10 +30,11 @@ public class EnemyRed : MonoBehaviour
             gameObject.layer = 0;
             transform.GetChild(0).gameObject.SetActive(false);
             transform.GetChild(1).gameObject.SetActive(false);
-            GetComponent<BoxCollider>().enabled = false;
-            GetComponent<BulletEnemy>().enabled = false;
+            if (TryGetComponent<BoxCollider>(out var box))
+                box.enabled = false;
+            if (TryGetComponent<BulletEnemy>(out var gun))
+                gun.enabled = false;
             Destroy(gameObject, 3f);
-            Instantiate(ExTank, transform.position, Quaternion.Euler(-90f, 0f, 0f));
         }
     }
 }

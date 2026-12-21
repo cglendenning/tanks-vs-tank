@@ -7,7 +7,6 @@ using TreadShred.Progression;
 public class LoadLv : MonoBehaviour {
 
     public static LoadLv instance;
-    bool isSoundStart;
     public AudioSource Outgame;
 
     public GameObject PanelMenu;
@@ -85,13 +84,11 @@ public class LoadLv : MonoBehaviour {
         {
             MusicdOn.SetActive(true);
             MusicOff.SetActive(false);
-            isSoundStart = false;
         }
         else
         {
             MusicdOn.SetActive(false);
             MusicOff.SetActive(true);
-            isSoundStart = true;
         }
 
         if (PlayerPrefs.GetFloat("Camera") == 0)
@@ -108,11 +105,8 @@ public class LoadLv : MonoBehaviour {
         AudioListener.pause = Application.isBatchMode;
         AudioListener.volume = Application.isBatchMode ? 0f : 1f;
 
-        if (isSoundStart == false)
-        {
-            if (Outgame != null)
-                Outgame.Play();
-        }
+        if (MusicEnabled && Outgame != null)
+            Outgame.Play();
 
         CacheStartLayoutRefs();
         RestoreStartScreenLayout();
@@ -165,10 +159,8 @@ public class LoadLv : MonoBehaviour {
 
     public void StopMS()
     {
-        if (isSoundStart == false)
-        {
+        if (Outgame != null && Outgame.isPlaying)
             Outgame.Stop();
-        }
     }
 
     public void Fade()

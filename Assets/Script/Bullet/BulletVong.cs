@@ -7,7 +7,7 @@ public class BulletVong : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
-        if (ProjectileImpact.TryDamageEnemy(gameObject, other, PrefabExplosionBullet, includeRed: false))
+        if (ProjectileImpact.TryDamageEnemy(gameObject, other, includeRed: false))
             return;
 
         if (other.CompareTag("emnemyred"))
@@ -15,8 +15,7 @@ public class BulletVong : MonoBehaviour
             if (ManagerScore.instance.ClaimKill(other.gameObject))
             {
                 ManagerScore.instance.CurDieEmnemy += 1;
-                TreadShredImpact.Kill(other.transform.position, other.gameObject, PrefabExplosionTank);
-                ProjectileImpact.CompleteKill(gameObject, other.gameObject, PrefabExplosionTank, PrefabExplosionBullet);
+                ProjectileImpact.CommitTargetKill(gameObject, other.gameObject, PrefabExplosionTank);
             }
             return;
         }
@@ -24,18 +23,16 @@ public class BulletVong : MonoBehaviour
         if (!other.CompareTag("targetMask"))
             return;
 
-        // D-046-AC-06: on Veteran and Elite a target takes the tier's health; a hit it survives only bursts the shell.
         if (TreadShredTargetHealth.Survives(other.gameObject))
         {
-            ProjectileImpact.Burst(gameObject, PrefabExplosionBullet);
+            ProjectileImpact.Burst(gameObject);
             return;
         }
 
         if (ManagerScore.instance.ClaimKill(other.gameObject))
         {
             ManagerScore.instance.CurDieEmnemy += 1;
-            TreadShredImpact.Kill(other.transform.position, other.gameObject, PrefabExplosionTank);
-            ProjectileImpact.CompleteKill(gameObject, other.gameObject, PrefabExplosionTank, PrefabExplosionBullet);
+            ProjectileImpact.CommitTargetKill(gameObject, other.gameObject, PrefabExplosionTank);
         }
     }
 }

@@ -1,12 +1,13 @@
 ﻿using UnityEngine;
-using System.Collections;
 
-public class DestroyBullet3 : MonoBehaviour {
+public class DestroyBullet3 : MonoBehaviour
+{
+    internal const float DefaultLifetime = 5f;
+    internal bool managedByPool;
 
-	// Use this for initialization
-	void Start () {
-        Destroy(gameObject, 5f);
-	}
-	
-	
+    void Start()
+    {
+        if (!managedByPool)
+            Destroy(gameObject, DefaultLifetime);
+    }
 }

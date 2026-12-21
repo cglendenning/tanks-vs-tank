@@ -24,7 +24,6 @@ public class MusicManager : MonoBehaviour
     void Start()
     {
         ConfigureMusicLoop(2);
-        ConfigureMusicLoop(5);
 
         issound = PlayerPrefs.GetFloat("Sound") != 0;
         ismusic = PlayerPrefs.GetFloat("Music") != 0;
