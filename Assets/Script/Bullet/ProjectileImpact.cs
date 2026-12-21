@@ -169,12 +169,6 @@ public static class ProjectileImpact
         return true;
     }
 
-    public static void CommitTargetKill(GameObject shell, GameObject target, GameObject tankExplosion = null)
-    {
-        TreadShredImpact.Kill(target.transform.position, target, tankExplosion);
-        CompleteKill(shell, target);
-    }
-
     public static void CompleteKill(GameObject shell, GameObject target, GameObject tankExplosion = null, GameObject bulletExplosion = null)
     {
         PlayerPrefs.SetFloat("CountKill", PlayerPrefs.GetFloat("CountKill") + 1f);

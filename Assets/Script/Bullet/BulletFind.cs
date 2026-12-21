@@ -113,7 +113,8 @@ public class BulletFind : MonoBehaviour
         {
             completed = false;
             ManagerScore.instance.CurDieEmnemy += 1;
-            ProjectileImpact.CommitTargetKill(gameObject, other.gameObject, PrefabExplosionTank);
+            TreadShredImpact.Kill(other.transform.position, other.gameObject, PrefabExplosionTank);
+            ProjectileImpact.CompleteKill(gameObject, other.gameObject);
         }
     }
 }
