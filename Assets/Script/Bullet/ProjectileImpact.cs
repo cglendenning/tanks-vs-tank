@@ -385,6 +385,7 @@ public static class ProjectileImpact
         public void Initialize(GameObject sourcePrefab)
         {
             prefab = sourcePrefab;
+            TreadShredShellVisuals.ApplyToShell(gameObject);
             body = GetComponent<Rigidbody>();
             shellCollider = GetComponent<Collider>();
             trails = GetComponentsInChildren<TrailRenderer>(true);
