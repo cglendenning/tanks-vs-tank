@@ -55,15 +55,20 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private static readonly int RimStrengthId = Shader.PropertyToID("_RimStrength");
     private static readonly int SunTintId = Shader.PropertyToID("_SunTint");
     private static readonly int AmbientTintId = Shader.PropertyToID("_AmbientTint");
+    private static readonly int CutoffId = Shader.PropertyToID("_Cutoff");
+    private static readonly int TranslucencyId = Shader.PropertyToID("_Translucency");
+    private static readonly int WindParamsId = Shader.PropertyToID("_WindParams");
 
     private static bool hooked;
     private static bool quitHookRegistered;
     private static TreadShredBattlefieldBackdrop activeInstance;
 
+    private static readonly Dictionary<string, Texture2D> cachedFloraResources = new Dictionary<string, Texture2D>();
     private static Texture2D cachedShrubTex;
     private static Texture2D cachedAgaveTex;
     private static Texture2D cachedGrassTex;
     private static Texture2D cachedDustTex;
+    private static Texture2D cachedShadowTex;
 
     private readonly List<Mesh> createdMeshes = new List<Mesh>();
     private readonly List<Material> createdMaterials = new List<Material>();
@@ -119,6 +124,57 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         Noon = 1,
         Night = 2,
         Sunrise = 3
+    }
+
+    private enum FloraFallbackKind
+    {
+        Shrub = 0,
+        Accent = 1,
+        Grass = 2
+    }
+
+    private readonly struct ClimateFloraProfile
+    {
+        public readonly string ShrubResource;
+        public readonly string AccentResource;
+        public readonly string GrassResource;
+        public readonly Color ShrubTint;
+        public readonly Color AccentTint;
+        public readonly Color GrassTint;
+        public readonly Vector4 WindParams;
+        public readonly float ShrubHeightRatio;
+        public readonly float AccentHeightRatio;
+        public readonly float AccentWindScale;
+        public readonly int AccentPlanes;
+        public readonly bool AccentHasCrown;
+
+        public ClimateFloraProfile(
+            string shrubResource,
+            string accentResource,
+            string grassResource,
+            Color shrubTint,
+            Color accentTint,
+            Color grassTint,
+            Vector4 windParams,
+            float shrubHeightRatio,
+            float accentHeightRatio,
+            float accentWindScale,
+            int accentPlanes,
+            bool accentHasCrown)
+        {
+            ShrubResource = shrubResource;
+            AccentResource = accentResource;
+            GrassResource = grassResource;
+            ShrubTint = shrubTint;
+            AccentTint = accentTint;
+            GrassTint = grassTint;
+            WindParams = windParams;
+            ShrubHeightRatio = shrubHeightRatio;
+            AccentHeightRatio = accentHeightRatio;
+            AccentWindScale = accentWindScale;
+            AccentPlanes = accentPlanes;
+            AccentHasCrown = accentHasCrown;
+        }
     }
 
     private readonly struct AridPalette
@@ -177,6 +233,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         public readonly Color DustColor;
         public readonly float DustAlpha;
         public readonly float TerrainRimStrength;
+        public readonly float FloraTranslucency;
+        public readonly Color ContactShadowColor;
+        public readonly float ShadowElongation;
 
         public TimeOfDayConfig(
             Color horizonColor,
@@ -200,7 +259,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             Color shrubGrade,
             Color dustColor,
             float dustAlpha,
-            float terrainRimStrength)
+            float terrainRimStrength,
+            float floraTranslucency,
+            Color contactShadowColor,
+            float shadowElongation)
         {
             HorizonColor = horizonColor;
             MidSkyColor = midSkyColor;
@@ -224,6 +286,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             DustColor = dustColor;
             DustAlpha = dustAlpha;
             TerrainRimStrength = terrainRimStrength;
+            FloraTranslucency = floraTranslucency;
+            ContactShadowColor = contactShadowColor;
+            ShadowElongation = shadowElongation;
         }
     }
 
@@ -250,10 +315,12 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         hooked = false;
         quitHookRegistered = false;
         activeInstance = null;
+        cachedFloraResources.Clear();
         cachedShrubTex = null;
         cachedAgaveTex = null;
         cachedGrassTex = null;
         cachedDustTex = null;
+        cachedShadowTex = null;
     }
 
     private static void RegisterQuitHook()
@@ -266,10 +333,12 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private static void DisposeSharedAssets()
     {
+        cachedFloraResources.Clear();
         DestroyStatic(ref cachedShrubTex);
         DestroyStatic(ref cachedAgaveTex);
         DestroyStatic(ref cachedGrassTex);
         DestroyStatic(ref cachedDustTex);
+        DestroyStatic(ref cachedShadowTex);
     }
 
     private static void DestroyStatic<T>(ref T asset) where T : Object
@@ -1034,161 +1103,600 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         return tex;
     }
 
-    private static void EnsureSharedFoliageAssets()
+    private static void EnsureSharedUtilityAssets()
     {
         RegisterQuitHook();
-        if (cachedShrubTex == null)
-            cachedShrubTex = BuildDesertShrubTexture();
-        if (cachedAgaveTex == null)
-            cachedAgaveTex = BuildDesertAgaveTexture();
-        if (cachedGrassTex == null)
-            cachedGrassTex = BuildDryGrassTexture();
         if (cachedDustTex == null)
             cachedDustTex = BuildSoftDustTexture();
+        if (cachedShadowTex == null)
+            cachedShadowTex = BuildContactShadowTexture();
+    }
+
+    private static Texture2D ResolveFloraTexture(string resourcePath, FloraFallbackKind fallbackKind, out bool usedFallback)
+    {
+        if (!string.IsNullOrEmpty(resourcePath))
+        {
+            if (cachedFloraResources.TryGetValue(resourcePath, out var cached) && cached != null)
+            {
+                usedFallback = false;
+                return cached;
+            }
+            var loaded = Resources.Load<Texture2D>(resourcePath);
+            if (loaded != null)
+            {
+                cachedFloraResources[resourcePath] = loaded;
+                usedFallback = false;
+                return loaded;
+            }
+        }
+
+        usedFallback = true;
+        RegisterQuitHook();
+        switch (fallbackKind)
+        {
+            case FloraFallbackKind.Shrub:
+                if (cachedShrubTex == null)
+                    cachedShrubTex = BuildDesertShrubTexture();
+                return cachedShrubTex;
+            case FloraFallbackKind.Accent:
+                if (cachedAgaveTex == null)
+                    cachedAgaveTex = BuildDesertAgaveTexture();
+                return cachedAgaveTex;
+            default:
+                if (cachedGrassTex == null)
+                    cachedGrassTex = BuildDryGrassTexture();
+                return cachedGrassTex;
+        }
     }
 
     private void BuildDesertFlora()
     {
-        EnsureSharedFoliageAssets();
+        EnsureSharedUtilityAssets();
         var foliageShader = TreadShredShaders.Load(FoliageShaderName, FoliageShaderResource, DecalShaderName);
         if (foliageShader == null)
             return;
 
-        var shrubMat = CreateFoliageMaterial(foliageShader, "BackdropDesertShrubMat", cachedShrubTex);
-        var agaveMat = CreateFoliageMaterial(foliageShader, "BackdropDesertAgaveMat", cachedAgaveTex);
-        var grassMat = CreateFoliageMaterial(foliageShader, "BackdropDesertGrassMat", cachedGrassTex);
+        var profile = FloraProfileForGround(currentGround);
+        var shrubTex = ResolveFloraTexture(profile.ShrubResource, FloraFallbackKind.Shrub, out var shrubFallback);
+        var accentTex = ResolveFloraTexture(profile.AccentResource, FloraFallbackKind.Accent, out var accentFallback);
+        var grassTex = ResolveFloraTexture(profile.GrassResource, FloraFallbackKind.Grass, out var grassFallback);
 
-        var placed = new List<Vector2>(260);
+        var shrubWind = profile.WindParams;
+        var accentWind = new Vector4(
+            profile.WindParams.x * Mathf.Lerp(0.75f, 1.08f, Mathf.Clamp01(profile.AccentWindScale)),
+            profile.WindParams.y * profile.AccentWindScale,
+            profile.WindParams.z * profile.AccentWindScale,
+            profile.WindParams.w);
+        var grassWind = new Vector4(
+            profile.WindParams.x * 1.18f,
+            profile.WindParams.y * 1.42f,
+            profile.WindParams.z * 1.55f,
+            profile.WindParams.w * 1.12f);
 
-        var shrubVerts = new List<Vector3>(2200);
-        var shrubNormals = new List<Vector3>(2200);
-        var shrubUvs = new List<Vector2>(2200);
-        var shrubCols = new List<Color32>(2200);
-        var shrubTris = new List<int>(3300);
+        var shrubMat = CreateFoliageMaterial(
+            foliageShader, "BackdropDesertShrubMat", shrubTex,
+            shrubFallback ? ScaleFallbackTint(palette.ShrubBase) : new Color(1.08f, 1.08f, 1.08f, 1f),
+            0.42f, timeOfDay.FloraTranslucency, shrubWind);
+        var accentMat = CreateFoliageMaterial(
+            foliageShader, "BackdropDesertAgaveMat", accentTex,
+            accentFallback ? ScaleFallbackTint(palette.AgaveBase) : new Color(1.08f, 1.08f, 1.08f, 1f),
+            0.42f, timeOfDay.FloraTranslucency * (profile.AccentWindScale > 0.7f ? 1.05f : 0.72f), accentWind);
+        var grassMat = CreateFoliageMaterial(
+            foliageShader, "BackdropDesertGrassMat", grassTex,
+            grassFallback ? ScaleFallbackTint(palette.GrassBase) : new Color(1.08f, 1.08f, 1.08f, 1f),
+            0.38f, timeOfDay.FloraTranslucency * 1.20f, grassWind);
 
-        var agaveVerts = new List<Vector3>(1100);
-        var agaveNormals = new List<Vector3>(1100);
-        var agaveUvs = new List<Vector2>(1100);
-        var agaveCols = new List<Color32>(1100);
-        var agaveTris = new List<int>(1650);
+        var colonyCenters = new List<Vector2>(96);
+        var grassPatchCenters = new List<Vector2>(32);
 
-        var grassVerts = new List<Vector3>(1800);
-        var grassNormals = new List<Vector3>(1800);
-        var grassUvs = new List<Vector2>(1800);
-        var grassCols = new List<Color32>(1800);
-        var grassTris = new List<int>(2700);
+        var shrubVerts = new List<Vector3>(3200);
+        var shrubNormals = new List<Vector3>(3200);
+        var shrubUvs = new List<Vector2>(3200);
+        var shrubCols = new List<Color32>(3200);
+        var shrubTris = new List<int>(4800);
 
-        PopulateFloraClusters(
+        var accentVerts = new List<Vector3>(1400);
+        var accentNormals = new List<Vector3>(1400);
+        var accentUvs = new List<Vector2>(1400);
+        var accentCols = new List<Color32>(1400);
+        var accentTris = new List<int>(2100);
+
+        var grassVerts = new List<Vector3>(4200);
+        var grassNormals = new List<Vector3>(4200);
+        var grassUvs = new List<Vector2>(4200);
+        var grassCols = new List<Color32>(4200);
+        var grassTris = new List<int>(6300);
+
+        var shadowVerts = new List<Vector3>(1200);
+        var shadowUvs = new List<Vector2>(1200);
+        var shadowTris = new List<int>(1800);
+
+        PopulateShrubColonies(
+            profile,
             shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris,
-            92, 6.5f, 114f, 2.0f, 4.1f, 0.56f, 4, true, 4.3f, palette.ShrubBase, placed);
-
-        PopulateFloraClusters(
-            agaveVerts, agaveNormals, agaveUvs, agaveCols, agaveTris,
-            46, 5.8f, 96f, 1.55f, 2.95f, 0.72f, 3, false, 4.6f, palette.AgaveBase, placed);
-
-        PopulateFloraClusters(
+            accentVerts, accentNormals, accentUvs, accentCols, accentTris,
             grassVerts, grassNormals, grassUvs, grassCols, grassTris,
-            125, 4.5f, 90f, 1.15f, 2.55f, 0.44f, 2, false, 2.7f, palette.GrassBase, placed);
+            shadowVerts, shadowUvs, shadowTris,
+            colonyCenters);
 
+        PopulateOutcropAccents(
+            profile,
+            accentVerts, accentNormals, accentUvs, accentCols, accentTris,
+            grassVerts, grassNormals, grassUvs, grassCols, grassTris,
+            shadowVerts, shadowUvs, shadowTris,
+            colonyCenters);
+
+        PopulateLivingGrassPatches(
+            profile,
+            grassVerts, grassNormals, grassUvs, grassCols, grassTris,
+            shadowVerts, shadowUvs, shadowTris,
+            colonyCenters,
+            grassPatchCenters);
+
+        BuildFloraShadowsObject(shadowVerts, shadowUvs, shadowTris);
         CreateCombinedFoliageObject("BackdropDesertShrubs", "BackdropDesertShrubsMesh", shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, shrubMat);
-        CreateCombinedFoliageObject("BackdropDesertAgave", "BackdropDesertAgaveMesh", agaveVerts, agaveNormals, agaveUvs, agaveCols, agaveTris, agaveMat);
+        CreateCombinedFoliageObject("BackdropDesertAgave", "BackdropDesertAgaveMesh", accentVerts, accentNormals, accentUvs, accentCols, accentTris, accentMat);
         CreateCombinedFoliageObject("BackdropDesertGrass", "BackdropDesertGrassMesh", grassVerts, grassNormals, grassUvs, grassCols, grassTris, grassMat);
     }
 
-    private Material CreateFoliageMaterial(Shader shader, string matName, Texture2D texture)
+    private static Color ScaleFallbackTint(Color c)
+    {
+        return new Color(
+            Mathf.Clamp01(c.r * 1.45f),
+            Mathf.Clamp01(c.g * 1.45f),
+            Mathf.Clamp01(c.b * 1.45f),
+            1f);
+    }
+
+    private Material CreateFoliageMaterial(
+        Shader shader,
+        string matName,
+        Texture2D texture,
+        Color matTint,
+        float cutoff,
+        float translucency,
+        Vector4 windParams)
     {
         var keyDir = new Vector3(timeOfDay.SunDirection.x, Mathf.Max(0.28f, timeOfDay.SunDirection.y + 0.18f), timeOfDay.SunDirection.z).normalized;
         var mat = new Material(shader)
         {
             name = matName,
             mainTexture = texture,
-            color = Color.white
+            color = matTint
         };
+        if (mat.HasProperty(CutoffId))
+            mat.SetFloat(CutoffId, cutoff);
         if (mat.HasProperty(SunDirId))
             mat.SetVector(SunDirId, new Vector4(keyDir.x, keyDir.y, keyDir.z, 0f));
         if (mat.HasProperty(SunTintId))
-            mat.SetColor(SunTintId, timeOfDay.LightColor * Mathf.Clamp(timeOfDay.LightIntensity * 0.58f, 0.55f, 0.98f));
+            mat.SetColor(SunTintId, timeOfDay.LightColor * Mathf.Clamp(timeOfDay.LightIntensity * 0.54f, 0.54f, 0.86f));
         if (mat.HasProperty(AmbientTintId))
-            mat.SetColor(AmbientTintId, timeOfDay.AmbientColor * 1.18f);
+            mat.SetColor(AmbientTintId, timeOfDay.AmbientColor * 0.84f);
+        if (mat.HasProperty(TranslucencyId))
+            mat.SetFloat(TranslucencyId, translucency);
+        if (mat.HasProperty(WindParamsId))
+            mat.SetVector(WindParamsId, windParams);
         createdMaterials.Add(mat);
         return mat;
     }
 
-    private void PopulateFloraClusters(
-        List<Vector3> verts,
-        List<Vector3> normals,
-        List<Vector2> uvs,
-        List<Color32> cols,
-        List<int> tris,
-        int targetCount,
-        float minOutward,
-        float maxOutward,
-        float minWidth,
-        float maxWidth,
-        float heightRatio,
-        int planesPerCluster,
-        bool addCanopyCap,
-        float minSpacing,
-        Color baseTint,
-        List<Vector2> placed)
+    private void PopulateShrubColonies(
+        ClimateFloraProfile profile,
+        List<Vector3> shrubVerts, List<Vector3> shrubNormals, List<Vector2> shrubUvs, List<Color32> shrubCols, List<int> shrubTris,
+        List<Vector3> accentVerts, List<Vector3> accentNormals, List<Vector2> accentUvs, List<Color32> accentCols, List<int> accentTris,
+        List<Vector3> grassVerts, List<Vector3> grassNormals, List<Vector2> grassUvs, List<Color32> grassCols, List<int> grassTris,
+        List<Vector3> shadowVerts, List<Vector2> shadowUvs, List<int> shadowTris,
+        List<Vector2> colonyCenters)
     {
-        var count = 0;
-        var attempts = targetCount * 8;
-        var minSpacingSq = minSpacing * minSpacing;
+        const int targetColonies = 42;
+        const float minColonySpacingSq = 6.6f * 6.6f;
+        var placedCount = 0;
+        var attempts = targetColonies * 18;
 
-        for (var a = 0; a < attempts && count < targetCount; a++)
+        for (var a = 0; a < attempts && placedCount < targetColonies; a++)
         {
             var angle = SampleVistaAngle();
-            var outward = Mathf.Lerp(minOutward, maxOutward, Mathf.Pow(NextFloat(), 1.32f));
-            var pos = SampleFloorOutwardPoint(angle, outward);
+            var outward = Mathf.Lerp(6.5f, 94f, Mathf.Pow(NextFloat(), 1.24f));
+            var basePos = SampleFloorOutwardPoint(angle, outward);
 
-            if (IsInSouthCameraCorridor(pos.x, pos.z))
+            var suitability = SampleEcologicalSuitability(basePos.x, basePos.z, outward);
+            if (NextFloat() > 0.18f + suitability * 0.82f)
+                continue;
+
+            var distScale = Mathf.Lerp(1f, 1.44f, Mathf.Clamp01((outward - 18f) / 76f));
+            var heroWidth = NextRange(2.25f, 3.85f) * distScale;
+            if (!IsValidFloraPosition(basePos.x, basePos.z, heroWidth * 0.55f))
+                continue;
+
+            var flat = new Vector2(basePos.x, basePos.z);
+            if (!HasClearance(flat, minColonySpacingSq, colonyCenters))
+                continue;
+
+            var heroY = SampleTerrainY(basePos.x, basePos.z);
+            var heroPos = new Vector3(basePos.x, heroY, basePos.z);
+            var heroHeight = heroWidth * profile.ShrubHeightRatio * NextRange(0.88f, 1.14f);
+            var heroTint = VaryFoliageColor(profile.ShrubTint);
+
+            AppendShrubGeometry(shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, heroPos, heroWidth, heroHeight, 4, 2, heroTint);
+            AppendContactShadow(shadowVerts, shadowUvs, shadowTris, heroPos.x, heroPos.z, heroWidth * 0.58f, heroWidth * 0.58f, 0f, false, heroHeight);
+
+            var companionCount = NextFloat() < 0.65f ? 2 : 1;
+            var companionBaseAngle = NextRange(0f, Mathf.PI * 2f);
+            for (var c = 0; c < companionCount; c++)
+            {
+                var cAngle = companionBaseAngle + c * NextRange(1.85f, 2.95f) + NextRange(-0.28f, 0.28f);
+                var cWidth = heroWidth * NextRange(0.52f, 0.78f);
+                var cStep = NextRange(heroWidth * 0.54f, heroWidth * 1.12f);
+                var cx = heroPos.x + Mathf.Cos(cAngle) * cStep;
+                var cz = heroPos.z + Mathf.Sin(cAngle) * cStep;
+                if (!IsValidFloraPosition(cx, cz, cWidth * 0.52f))
+                    continue;
+                var cy = SampleTerrainY(cx, cz);
+                var cHeight = cWidth * profile.ShrubHeightRatio * NextRange(0.84f, 1.12f);
+                AppendShrubGeometry(shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, new Vector3(cx, cy, cz), cWidth, cHeight, 4, 1, VaryFoliageColor(profile.ShrubTint));
+                AppendContactShadow(shadowVerts, shadowUvs, shadowTris, cx, cz, cWidth * 0.56f, cWidth * 0.56f, 0f, false, cHeight);
+            }
+
+            if (NextFloat() < 0.64f)
+            {
+                var aAngle = companionBaseAngle + NextRange(3.6f, 5.4f);
+                var aWidth = NextRange(1.45f, 2.55f) * distScale;
+                var aStep = NextRange(heroWidth * 0.62f, heroWidth * 1.32f);
+                var ax = heroPos.x + Mathf.Cos(aAngle) * aStep;
+                var az = heroPos.z + Mathf.Sin(aAngle) * aStep;
+                if (IsValidFloraPosition(ax, az, aWidth * 0.50f))
+                {
+                    var ay = SampleTerrainY(ax, az);
+                    var aHeight = aWidth * profile.AccentHeightRatio * NextRange(0.86f, 1.14f);
+                    AppendShrubGeometry(
+                        accentVerts, accentNormals, accentUvs, accentCols, accentTris,
+                        new Vector3(ax, ay, az), aWidth, aHeight, profile.AccentPlanes, profile.AccentHasCrown ? 1 : 0,
+                        VaryFoliageColor(profile.AccentTint));
+                    AppendContactShadow(shadowVerts, shadowUvs, shadowTris, ax, az, aWidth * 0.55f, aWidth * 0.55f, 0f, false, aHeight);
+                }
+            }
+
+            var tuftCount = 3 + Mathf.FloorToInt(NextFloat() * 4f);
+            var tuftStartAngle = NextRange(0f, Mathf.PI * 2f);
+            for (var g = 0; g < tuftCount; g++)
+            {
+                var gAngle = tuftStartAngle + (g / (float)tuftCount) * Mathf.PI * 2f + NextRange(-0.36f, 0.36f);
+                var gStep = NextRange(heroWidth * 0.36f, heroWidth * 1.14f);
+                var gx = heroPos.x + Mathf.Cos(gAngle) * gStep;
+                var gz = heroPos.z + Mathf.Sin(gAngle) * gStep;
+                var gWidth = NextRange(1.00f, 1.95f) * distScale;
+                if (!IsValidFloraPosition(gx, gz, gWidth * 0.45f))
+                    continue;
+                var gy = SampleTerrainY(gx, gz);
+                var gHeight = gWidth * NextRange(0.38f, 0.56f);
+                var leanX = Mathf.Cos(gAngle) * NextRange(0.08f, 0.22f);
+                var leanZ = Mathf.Sin(gAngle) * NextRange(0.08f, 0.22f);
+                AppendGrassTuftGeometry(
+                    grassVerts, grassNormals, grassUvs, grassCols, grassTris,
+                    new Vector3(gx, gy, gz), gWidth, gHeight, leanX, leanZ, VaryFoliageColor(profile.GrassTint));
+            }
+
+            colonyCenters.Add(flat);
+            placedCount++;
+        }
+    }
+
+    private void PopulateOutcropAccents(
+        ClimateFloraProfile profile,
+        List<Vector3> accentVerts, List<Vector3> accentNormals, List<Vector2> accentUvs, List<Color32> accentCols, List<int> accentTris,
+        List<Vector3> grassVerts, List<Vector3> grassNormals, List<Vector2> grassUvs, List<Color32> grassCols, List<int> grassTris,
+        List<Vector3> shadowVerts, List<Vector2> shadowUvs, List<int> shadowTris,
+        List<Vector2> occupiedCenters)
+    {
+        const int targetOutcrops = 14;
+        const float minSpacingSq = 5.4f * 5.4f;
+        var placedCount = 0;
+        var attempts = targetOutcrops * 16;
+
+        for (var a = 0; a < attempts && placedCount < targetOutcrops; a++)
+        {
+            var angle = SampleVistaAngle();
+            var outward = Mathf.Lerp(5.8f, 84f, Mathf.Pow(NextFloat(), 1.28f));
+            var pos = SampleFloorOutwardPoint(angle, outward);
+            var distScale = Mathf.Lerp(1f, 1.38f, Mathf.Clamp01((outward - 18f) / 72f));
+            var width = NextRange(1.60f, 2.75f) * distScale;
+            if (!IsValidFloraPosition(pos.x, pos.z, width * 0.52f))
                 continue;
 
             var flat = new Vector2(pos.x, pos.z);
-            if (!HasClearance(flat, minSpacingSq, placed))
+            if (!HasClearance(flat, minSpacingSq, occupiedCenters))
                 continue;
 
-            var distScale = Mathf.Lerp(1f, 1.52f, Mathf.Clamp01((outward - 20f) / 90f));
-            var width = NextRange(minWidth, maxWidth) * distScale;
-            var height = width * heightRatio * NextRange(0.84f, 1.18f);
-            var tint = VaryFoliageColor(baseTint);
+            var py = SampleTerrainY(pos.x, pos.z);
+            var worldPos = new Vector3(pos.x, py, pos.z);
+            var height = width * profile.AccentHeightRatio * NextRange(0.88f, 1.15f);
+            AppendShrubGeometry(
+                accentVerts, accentNormals, accentUvs, accentCols, accentTris,
+                worldPos, width, height, profile.AccentPlanes, profile.AccentHasCrown ? 1 : 0,
+                VaryFoliageColor(profile.AccentTint));
+            AppendContactShadow(shadowVerts, shadowUvs, shadowTris, worldPos.x, worldPos.z, width * 0.56f, width * 0.56f, 0f, false, height);
 
-            AppendVolumetricCluster(verts, normals, uvs, cols, tris, pos, width, height, planesPerCluster, addCanopyCap, tint);
-            placed.Add(flat);
-            count++;
-
-            if (count < targetCount && NextFloat() < 0.50f)
+            if (NextFloat() < 0.52f)
             {
-                var offsetAngle = NextRange(0f, Mathf.PI * 2f);
-                var step = NextRange(width * 0.55f, width * 1.12f);
-                var nx = pos.x + Mathf.Cos(offsetAngle) * step;
-                var nz = pos.z + Mathf.Sin(offsetAngle) * step;
-                if (!IsInSouthCameraCorridor(nx, nz))
+                var pAngle = NextRange(0f, Mathf.PI * 2f);
+                var pWidth = width * NextRange(0.54f, 0.76f);
+                var pStep = NextRange(width * 0.56f, width * 1.05f);
+                var px = worldPos.x + Mathf.Cos(pAngle) * pStep;
+                var pz = worldPos.z + Mathf.Sin(pAngle) * pStep;
+                if (IsValidFloraPosition(px, pz, pWidth * 0.48f))
                 {
-                    var nAngle = Mathf.Atan2(nz - arenaCenter.z, nx - arenaCenter.x);
-                    var nY = SampleInnerTerrainHeight(nx, nz, Mathf.Min(outward, 60f), nAngle);
-                    var smallW = width * NextRange(0.55f, 0.80f);
-                    var smallH = smallW * heightRatio * NextRange(0.84f, 1.12f);
-                    AppendVolumetricCluster(verts, normals, uvs, cols, tris, new Vector3(nx, nY, nz), smallW, smallH, planesPerCluster, addCanopyCap, VaryFoliageColor(baseTint));
-                    count++;
+                    var pY = SampleTerrainY(px, pz);
+                    var pHeight = pWidth * profile.AccentHeightRatio * NextRange(0.84f, 1.10f);
+                    AppendShrubGeometry(
+                        accentVerts, accentNormals, accentUvs, accentCols, accentTris,
+                        new Vector3(px, pY, pz), pWidth, pHeight, profile.AccentPlanes, profile.AccentHasCrown ? 1 : 0,
+                        VaryFoliageColor(profile.AccentTint));
+                    AppendContactShadow(shadowVerts, shadowUvs, shadowTris, px, pz, pWidth * 0.54f, pWidth * 0.54f, 0f, false, pHeight);
                 }
+            }
+
+            var baseTufts = 2 + Mathf.FloorToInt(NextFloat() * 2f);
+            for (var g = 0; g < baseTufts; g++)
+            {
+                var gAngle = NextRange(0f, Mathf.PI * 2f);
+                var gStep = NextRange(width * 0.38f, width * 0.92f);
+                var gx = worldPos.x + Mathf.Cos(gAngle) * gStep;
+                var gz = worldPos.z + Mathf.Sin(gAngle) * gStep;
+                var gWidth = NextRange(0.95f, 1.65f) * distScale;
+                if (!IsValidFloraPosition(gx, gz, gWidth * 0.44f))
+                    continue;
+                var gy = SampleTerrainY(gx, gz);
+                var gHeight = gWidth * NextRange(0.36f, 0.52f);
+                AppendGrassTuftGeometry(
+                    grassVerts, grassNormals, grassUvs, grassCols, grassTris,
+                    new Vector3(gx, gy, gz), gWidth, gHeight, Mathf.Cos(gAngle) * 0.14f, Mathf.Sin(gAngle) * 0.14f,
+                    VaryFoliageColor(profile.GrassTint));
+            }
+
+            occupiedCenters.Add(flat);
+            placedCount++;
+        }
+    }
+
+    private void PopulateLivingGrassPatches(
+        ClimateFloraProfile profile,
+        List<Vector3> grassVerts, List<Vector3> grassNormals, List<Vector2> grassUvs, List<Color32> grassCols, List<int> grassTris,
+        List<Vector3> shadowVerts, List<Vector2> shadowUvs, List<int> shadowTris,
+        List<Vector2> colonyCenters,
+        List<Vector2> grassPatchCenters)
+    {
+        const int targetPatches = 18;
+        const float minPatchSpacingSq = 7.4f * 7.4f;
+        const float minColonyGapSq = 4.2f * 4.2f;
+        var placedCount = 0;
+        var attempts = targetPatches * 20;
+
+        for (var a = 0; a < attempts && placedCount < targetPatches; a++)
+        {
+            var angle = SampleVistaAngle();
+            var outward = Mathf.Lerp(5.2f, 76f, Mathf.Pow(NextFloat(), 1.18f));
+            var basePos = SampleFloorOutwardPoint(angle, outward);
+
+            var suitability = SampleEcologicalSuitability(basePos.x, basePos.z, outward);
+            if (NextFloat() > 0.28f + suitability * 0.72f)
+                continue;
+
+            var distScale = Mathf.Lerp(1f, 1.32f, Mathf.Clamp01((outward - 16f) / 64f));
+            var patchRadius = NextRange(1.95f, 3.25f) * distScale;
+            if (!IsValidFloraPosition(basePos.x, basePos.z, patchRadius * 0.65f))
+                continue;
+
+            var flat = new Vector2(basePos.x, basePos.z);
+            if (!HasClearance(flat, minPatchSpacingSq, grassPatchCenters))
+                continue;
+            if (!HasClearance(flat, minColonyGapSq, colonyCenters))
+                continue;
+
+            var patchYaw = NextRange(0f, Mathf.PI * 2f);
+            var cosYaw = Mathf.Cos(patchYaw);
+            var sinYaw = Mathf.Sin(patchYaw);
+            var aspect = NextRange(1.30f, 1.95f);
+            var majorR = patchRadius;
+            var minorR = patchRadius / aspect;
+
+            var driftLean = NextRange(0.06f, 0.16f);
+            var baseLeanX = cosYaw * driftLean;
+            var baseLeanZ = sinYaw * driftLean;
+
+            var tuftCount = 5 + Mathf.FloorToInt(NextFloat() * 5f);
+            var placedTufts = 0;
+            var sumX = 0f;
+            var sumZ = 0f;
+
+            for (var t = 0; t < tuftCount; t++)
+            {
+                float lx;
+                float lz;
+                float sizeWeight;
+                if (t == 0)
+                {
+                    lx = NextRange(-0.22f, 0.22f) * majorR;
+                    lz = NextRange(-0.22f, 0.22f) * minorR;
+                    sizeWeight = NextRange(0.96f, 1.14f);
+                }
+                else
+                {
+                    var ringAngle = ((t - 1) / (float)(tuftCount - 1)) * Mathf.PI * 2f + NextRange(-0.42f, 0.42f);
+                    var radialT = Mathf.Sqrt(NextRange(0.18f, 0.96f));
+                    lx = Mathf.Cos(ringAngle) * majorR * radialT;
+                    lz = Mathf.Sin(ringAngle) * minorR * radialT;
+                    sizeWeight = Mathf.Lerp(1.02f, 0.66f, radialT) * NextRange(0.86f, 1.12f);
+                }
+
+                var tx = basePos.x + cosYaw * lx - sinYaw * lz;
+                var tz = basePos.z + sinYaw * lx + cosYaw * lz;
+                var tuftWidth = NextRange(1.22f, 2.05f) * distScale * sizeWeight;
+                if (!IsValidFloraPosition(tx, tz, tuftWidth * 0.42f))
+                    continue;
+
+                var ty = SampleTerrainY(tx, tz);
+                var tuftHeight = tuftWidth * NextRange(0.36f, 0.56f);
+                var tuftLeanX = baseLeanX + NextRange(-0.10f, 0.10f);
+                var tuftLeanZ = baseLeanZ + NextRange(-0.10f, 0.10f);
+
+                AppendGrassTuftGeometry(
+                    grassVerts, grassNormals, grassUvs, grassCols, grassTris,
+                    new Vector3(tx, ty, tz), tuftWidth, tuftHeight, tuftLeanX, tuftLeanZ,
+                    VaryFoliageColor(profile.GrassTint));
+
+                if (t < 2)
+                    AppendContactShadow(shadowVerts, shadowUvs, shadowTris, tx, tz, tuftWidth * 0.48f, tuftWidth * 0.48f, 0f, false, tuftHeight * 0.6f);
+
+                sumX += tx;
+                sumZ += tz;
+                placedTufts++;
+            }
+
+            if (placedTufts > 0)
+            {
+                var cx = sumX / placedTufts;
+                var cz = sumZ / placedTufts;
+                AppendContactShadow(
+                    shadowVerts, shadowUvs, shadowTris,
+                    cx, cz, majorR * 0.92f, minorR * 0.96f, patchYaw, true, 0.55f);
+                grassPatchCenters.Add(flat);
+                placedCount++;
             }
         }
     }
 
-    private Color VaryFoliageColor(Color baseTint)
+    private void BuildFloraShadowsObject(List<Vector3> verts, List<Vector2> uvs, List<int> tris)
     {
-        var shift = NextRange(-0.09f, 0.09f);
-        var warm = NextRange(-0.04f, 0.06f);
-        return new Color(
-            Mathf.Clamp01((baseTint.r + shift + warm) * timeOfDay.ShrubGrade.r),
-            Mathf.Clamp01((baseTint.g + shift) * timeOfDay.ShrubGrade.g),
-            Mathf.Clamp01((baseTint.b + shift - warm * 0.45f) * timeOfDay.ShrubGrade.b),
-            1f);
+        if (verts.Count == 0)
+            return;
+        var decalShader = TreadShredShaders.Load(DecalShaderName, DecalShaderResource);
+        if (decalShader == null)
+            return;
+
+        var shadowMat = new Material(decalShader)
+        {
+            name = "BackdropFloraShadowsMat",
+            mainTexture = cachedShadowTex,
+            color = timeOfDay.ContactShadowColor
+        };
+        createdMaterials.Add(shadowMat);
+
+        var mesh = new Mesh
+        {
+            name = "BackdropFloraShadowsMesh",
+            vertices = verts.ToArray(),
+            uv = uvs.ToArray(),
+            triangles = tris.ToArray()
+        };
+        mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
+        createdMeshes.Add(mesh);
+
+        CreateMeshObject("BackdropFloraShadows", mesh, shadowMat, false);
     }
 
-    private void AppendVolumetricCluster(
+    private void AppendContactShadow(
+        List<Vector3> verts,
+        List<Vector2> uvs,
+        List<int> tris,
+        float worldX,
+        float worldZ,
+        float radiusX,
+        float radiusZ,
+        float yawRad,
+        bool useExplicitYaw,
+        float castHeight)
+    {
+        var sunHoriz = new Vector2(timeOfDay.SunDirection.x, timeOfDay.SunDirection.z);
+        if (sunHoriz.sqrMagnitude > 1e-4f)
+            sunHoriz.Normalize();
+        else
+            sunHoriz = new Vector2(0f, 1f);
+
+        var awayX = -sunHoriz.x;
+        var awayZ = -sunHoriz.y;
+        var shift = castHeight * 0.14f * timeOfDay.ShadowElongation;
+        var cx = worldX + awayX * shift;
+        var cz = worldZ + awayZ * shift;
+
+        float axX;
+        float axZ;
+        float bxX;
+        float bxZ;
+        if (useExplicitYaw)
+        {
+            var c = Mathf.Cos(yawRad);
+            var s = Mathf.Sin(yawRad);
+            axX = c * radiusX;
+            axZ = s * radiusX;
+            bxX = -s * radiusZ;
+            bxZ = c * radiusZ;
+        }
+        else
+        {
+            var longR = radiusX * timeOfDay.ShadowElongation;
+            var wideR = radiusZ;
+            axX = awayX * longR;
+            axZ = awayZ * longR;
+            bxX = -awayZ * wideR;
+            bxZ = awayX * wideR;
+        }
+
+        var x0 = cx - axX - bxX;
+        var z0 = cz - axZ - bxZ;
+        var x1 = cx + axX - bxX;
+        var z1 = cz + axZ - bxZ;
+        var x2 = cx + axX + bxX;
+        var z2 = cz + axZ + bxZ;
+        var x3 = cx - axX + bxX;
+        var z3 = cz - axZ + bxZ;
+
+        var start = verts.Count;
+        verts.Add(new Vector3(x0, SampleTerrainY(x0, z0) + 0.04f, z0));
+        verts.Add(new Vector3(x1, SampleTerrainY(x1, z1) + 0.04f, z1));
+        verts.Add(new Vector3(x2, SampleTerrainY(x2, z2) + 0.04f, z2));
+        verts.Add(new Vector3(x3, SampleTerrainY(x3, z3) + 0.04f, z3));
+
+        uvs.Add(new Vector2(0f, 0f));
+        uvs.Add(new Vector2(1f, 0f));
+        uvs.Add(new Vector2(1f, 1f));
+        uvs.Add(new Vector2(0f, 1f));
+
+        tris.Add(start);
+        tris.Add(start + 1);
+        tris.Add(start + 2);
+        tris.Add(start);
+        tris.Add(start + 2);
+        tris.Add(start + 3);
+    }
+
+    private float SampleEcologicalSuitability(float worldX, float worldZ, float outward)
+    {
+        var groveNoise = ValueNoise(worldX * 0.032f + terrainPhaseA * 1.3f, worldZ * 0.032f - terrainPhaseB * 1.1f);
+        var washSignal = 1f - Mathf.Abs(ValueNoise(worldX * 0.046f - terrainPhaseB, worldZ * 0.046f + terrainPhaseA) * 2f - 1f);
+        var outskirtAffinity = Mathf.SmoothStep(1f, 0f, Mathf.Abs(outward - 18f) / 22f) * 0.30f;
+        var foothillAffinity = Mathf.SmoothStep(1f, 0f, Mathf.Abs(outward - 56f) / 30f) * 0.28f;
+        return Mathf.Clamp01(groveNoise * 0.46f + washSignal * 0.34f + outskirtAffinity + foothillAffinity);
+    }
+
+    private Color VaryFoliageColor(Color baseTint)
+    {
+        var valueShift = NextRange(-0.08f, 0.08f);
+        var warmShift = NextRange(-0.04f, 0.05f);
+        var r = Mathf.Clamp((baseTint.r + valueShift + warmShift) * timeOfDay.ShrubGrade.r, 0.66f, 0.98f);
+        var g = Mathf.Clamp((baseTint.g + valueShift) * timeOfDay.ShrubGrade.g, 0.66f, 0.98f);
+        var b = Mathf.Clamp((baseTint.b + valueShift - warmShift * 0.5f) * timeOfDay.ShrubGrade.b, 0.64f, 0.98f);
+        return new Color(r, g, b, 1f);
+    }
+
+    private static Vector3 ComputeSphericalNormal(Vector3 vertexPos, Vector3 canopyCenter, float minUp)
+    {
+        var n = vertexPos - canopyCenter;
+        n.y = Mathf.Max(n.y * 1.15f, minUp);
+        return n.sqrMagnitude > 1e-5f ? n.normalized : Vector3.up;
+    }
+
+    private void AppendShrubGeometry(
         List<Vector3> verts,
         List<Vector3> normals,
         List<Vector2> uvs,
@@ -1198,41 +1706,53 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         float width,
         float height,
         int planes,
-        bool addCanopyCap,
+        int crownCards,
         Color tint)
     {
         var baseYaw = NextRange(0f, 180f);
-        var topCol = (Color32)tint;
-        var rootCol = (Color32)new Color(tint.r * 0.44f, tint.g * 0.44f, tint.b * 0.46f, 1f);
+        var topCol = (Color32)new Color(
+            Mathf.Clamp01(tint.r * 1.03f),
+            Mathf.Clamp01(tint.g * 1.03f),
+            Mathf.Clamp01(tint.b * 1.02f),
+            1f);
+        var rootCol = (Color32)new Color(tint.r * 0.46f, tint.g * 0.46f, tint.b * 0.48f, 1f);
         var halfW = width * 0.5f;
         var baseY = worldPos.y - 0.14f;
+        var canopyCenter = new Vector3(worldPos.x, baseY + height * 0.34f, worldPos.z);
+        var minNormalUp = height * 0.14f;
 
         for (var p = 0; p < planes; p++)
         {
-            var yaw = (baseYaw + p * (180f / planes) + NextRange(-12f, 12f)) * Mathf.Deg2Rad;
-            var dx = Mathf.Cos(yaw) * halfW;
-            var dz = Mathf.Sin(yaw) * halfW;
+            var yaw = (baseYaw + p * (180f / planes) + NextRange(-11f, 11f)) * Mathf.Deg2Rad;
+            var planeHalfW = halfW * NextRange(0.90f, 1.08f);
+            var planeH = height * NextRange(0.90f, 1.08f);
+            var dx = Mathf.Cos(yaw) * planeHalfW;
+            var dz = Mathf.Sin(yaw) * planeHalfW;
             var outX = Mathf.Sin(yaw);
             var outZ = -Mathf.Cos(yaw);
-            var tilt = height * NextRange(0.10f, 0.24f) * (p % 2 == 0 ? 1f : -1f);
+            var tilt = planeH * NextRange(0.10f, 0.24f) * (p % 2 == 0 ? 1f : -1f);
+            var flipU = (p & 1) == 1;
+
+            var v0 = new Vector3(worldPos.x - dx, baseY, worldPos.z - dz);
+            var v1 = new Vector3(worldPos.x + dx, baseY, worldPos.z + dz);
+            var v2 = new Vector3(worldPos.x + dx + outX * tilt, baseY + planeH, worldPos.z + dz + outZ * tilt);
+            var v3 = new Vector3(worldPos.x - dx + outX * tilt, baseY + planeH, worldPos.z - dz + outZ * tilt);
 
             var start = verts.Count;
-            verts.Add(new Vector3(worldPos.x - dx, baseY, worldPos.z - dz));
-            verts.Add(new Vector3(worldPos.x + dx, baseY, worldPos.z + dz));
-            verts.Add(new Vector3(worldPos.x + dx + outX * tilt, baseY + height, worldPos.z + dz + outZ * tilt));
-            verts.Add(new Vector3(worldPos.x - dx + outX * tilt, baseY + height, worldPos.z - dz + outZ * tilt));
+            verts.Add(v0);
+            verts.Add(v1);
+            verts.Add(v2);
+            verts.Add(v3);
 
-            var nLeft = new Vector3(-dx, height * 0.75f, -dz).normalized;
-            var nRight = new Vector3(dx, height * 0.75f, dz).normalized;
-            normals.Add(nLeft);
-            normals.Add(nRight);
-            normals.Add((nRight + Vector3.up * 0.8f).normalized);
-            normals.Add((nLeft + Vector3.up * 0.8f).normalized);
+            normals.Add(ComputeSphericalNormal(v0, canopyCenter, minNormalUp));
+            normals.Add(ComputeSphericalNormal(v1, canopyCenter, minNormalUp));
+            normals.Add(ComputeSphericalNormal(v2, canopyCenter, minNormalUp));
+            normals.Add(ComputeSphericalNormal(v3, canopyCenter, minNormalUp));
 
-            uvs.Add(new Vector2(0f, 0f));
-            uvs.Add(new Vector2(1f, 0f));
-            uvs.Add(new Vector2(1f, 1f));
-            uvs.Add(new Vector2(0f, 1f));
+            uvs.Add(new Vector2(flipU ? 1f : 0f, 0f));
+            uvs.Add(new Vector2(flipU ? 0f : 1f, 0f));
+            uvs.Add(new Vector2(flipU ? 0f : 1f, 1f));
+            uvs.Add(new Vector2(flipU ? 1f : 0f, 1f));
 
             cols.Add(rootCol);
             cols.Add(rootCol);
@@ -1247,38 +1767,52 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             tris.Add(start + 2);
         }
 
-        if (addCanopyCap)
+        for (var cIdx = 0; cIdx < crownCards; cIdx++)
         {
-            var capYaw = NextRange(0f, 360f) * Mathf.Deg2Rad;
-            var c = Mathf.Cos(capYaw) * halfW * 0.82f;
-            var s = Mathf.Sin(capYaw) * halfW * 0.82f;
-            var capY = baseY + height * 0.56f;
-            var crownCol = (Color32)new Color(
+            var capYaw = (baseYaw + 32f + cIdx * 92f + NextRange(-18f, 18f)) * Mathf.Deg2Rad;
+            var capRadius = halfW * (cIdx == 0 ? 0.80f : 0.68f);
+            var cosY = Mathf.Cos(capYaw) * capRadius;
+            var sinY = Mathf.Sin(capYaw) * capRadius;
+            var capY = baseY + height * (cIdx == 0 ? 0.56f : 0.68f);
+            var pitch = height * NextRange(0.14f, 0.24f);
+            var flipU = (cIdx & 1) == 1;
+
+            var crownLowCol = (Color32)new Color(
+                Mathf.Clamp01(tint.r * 0.90f),
+                Mathf.Clamp01(tint.g * 0.90f),
+                Mathf.Clamp01(tint.b * 0.90f),
+                1f);
+            var crownHighCol = (Color32)new Color(
                 Mathf.Clamp01(tint.r * 1.08f),
                 Mathf.Clamp01(tint.g * 1.08f),
-                Mathf.Clamp01(tint.b * 1.04f),
+                Mathf.Clamp01(tint.b * 1.05f),
                 1f);
 
+            var v0 = new Vector3(worldPos.x - cosY + sinY, capY - pitch, worldPos.z - sinY - cosY);
+            var v1 = new Vector3(worldPos.x + cosY + sinY, capY - pitch * 0.85f, worldPos.z + sinY - cosY);
+            var v2 = new Vector3(worldPos.x + cosY - sinY, capY + pitch, worldPos.z + sinY + cosY);
+            var v3 = new Vector3(worldPos.x - cosY - sinY, capY + pitch * 0.90f, worldPos.z - sinY + cosY);
+
             var start = verts.Count;
-            verts.Add(new Vector3(worldPos.x - c + s, capY - height * 0.08f, worldPos.z - s - c));
-            verts.Add(new Vector3(worldPos.x + c + s, capY - height * 0.06f, worldPos.z + s - c));
-            verts.Add(new Vector3(worldPos.x + c - s, capY + height * 0.14f, worldPos.z + s + c));
-            verts.Add(new Vector3(worldPos.x - c - s, capY + height * 0.12f, worldPos.z - s + c));
+            verts.Add(v0);
+            verts.Add(v1);
+            verts.Add(v2);
+            verts.Add(v3);
 
-            normals.Add(Vector3.up);
-            normals.Add(Vector3.up);
-            normals.Add(Vector3.up);
-            normals.Add(Vector3.up);
+            normals.Add(ComputeSphericalNormal(v0, canopyCenter, height * 0.45f));
+            normals.Add(ComputeSphericalNormal(v1, canopyCenter, height * 0.45f));
+            normals.Add(ComputeSphericalNormal(v2, canopyCenter, height * 0.58f));
+            normals.Add(ComputeSphericalNormal(v3, canopyCenter, height * 0.58f));
 
-            uvs.Add(new Vector2(0.12f, 0.25f));
-            uvs.Add(new Vector2(0.88f, 0.25f));
-            uvs.Add(new Vector2(0.88f, 0.96f));
-            uvs.Add(new Vector2(0.12f, 0.96f));
+            uvs.Add(new Vector2(flipU ? 0.92f : 0.08f, 0.30f));
+            uvs.Add(new Vector2(flipU ? 0.08f : 0.92f, 0.30f));
+            uvs.Add(new Vector2(flipU ? 0.08f : 0.92f, 0.96f));
+            uvs.Add(new Vector2(flipU ? 0.92f : 0.08f, 0.96f));
 
-            cols.Add(topCol);
-            cols.Add(topCol);
-            cols.Add(crownCol);
-            cols.Add(crownCol);
+            cols.Add(crownLowCol);
+            cols.Add(crownLowCol);
+            cols.Add(crownHighCol);
+            cols.Add(crownHighCol);
 
             tris.Add(start);
             tris.Add(start + 2);
@@ -1287,6 +1821,136 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             tris.Add(start + 3);
             tris.Add(start + 2);
         }
+    }
+
+    private void AppendGrassTuftGeometry(
+        List<Vector3> verts,
+        List<Vector3> normals,
+        List<Vector2> uvs,
+        List<Color32> cols,
+        List<int> tris,
+        Vector3 worldPos,
+        float width,
+        float height,
+        float leanX,
+        float leanZ,
+        Color tint)
+    {
+        var baseYaw = NextRange(0f, 180f);
+        var topCol = (Color32)new Color(
+            Mathf.Clamp01(tint.r * 1.05f),
+            Mathf.Clamp01(tint.g * 1.05f),
+            Mathf.Clamp01(tint.b * 1.02f),
+            1f);
+        var rootCol = (Color32)new Color(tint.r * 0.50f, tint.g * 0.50f, tint.b * 0.50f, 1f);
+        var halfW = width * 0.5f;
+        var baseY = worldPos.y - 0.09f;
+        var tuftCenter = new Vector3(worldPos.x, baseY - height * 0.15f, worldPos.z);
+
+        for (var p = 0; p < 3; p++)
+        {
+            var yaw = (baseYaw + p * 60f + NextRange(-12f, 12f)) * Mathf.Deg2Rad;
+            var planeHalfW = halfW * NextRange(0.88f, 1.12f);
+            var planeH = height * NextRange(0.86f, 1.12f);
+            var dx = Mathf.Cos(yaw) * planeHalfW;
+            var dz = Mathf.Sin(yaw) * planeHalfW;
+            var outX = Mathf.Sin(yaw);
+            var outZ = -Mathf.Cos(yaw);
+            var splay = planeH * NextRange(0.18f, 0.34f) * (p % 2 == 0 ? 1f : -1f);
+            var topShiftX = outX * splay + leanX * planeH;
+            var topShiftZ = outZ * splay + leanZ * planeH;
+            var flipU = (p & 1) == 1;
+
+            var v0 = new Vector3(worldPos.x - dx, baseY, worldPos.z - dz);
+            var v1 = new Vector3(worldPos.x + dx, baseY, worldPos.z + dz);
+            var v2 = new Vector3(worldPos.x + dx + topShiftX, baseY + planeH, worldPos.z + dz + topShiftZ);
+            var v3 = new Vector3(worldPos.x - dx + topShiftX, baseY + planeH, worldPos.z - dz + topShiftZ);
+
+            var start = verts.Count;
+            verts.Add(v0);
+            verts.Add(v1);
+            verts.Add(v2);
+            verts.Add(v3);
+
+            normals.Add(ComputeSphericalNormal(v0, tuftCenter, planeH * 0.72f));
+            normals.Add(ComputeSphericalNormal(v1, tuftCenter, planeH * 0.72f));
+            normals.Add(ComputeSphericalNormal(v2, tuftCenter, planeH * 0.92f));
+            normals.Add(ComputeSphericalNormal(v3, tuftCenter, planeH * 0.92f));
+
+            uvs.Add(new Vector2(flipU ? 1f : 0f, 0f));
+            uvs.Add(new Vector2(flipU ? 0f : 1f, 0f));
+            uvs.Add(new Vector2(flipU ? 0f : 1f, 1f));
+            uvs.Add(new Vector2(flipU ? 1f : 0f, 1f));
+
+            cols.Add(rootCol);
+            cols.Add(rootCol);
+            cols.Add(topCol);
+            cols.Add(topCol);
+
+            tris.Add(start);
+            tris.Add(start + 2);
+            tris.Add(start + 1);
+            tris.Add(start);
+            tris.Add(start + 3);
+            tris.Add(start + 2);
+        }
+    }
+
+    private float SampleTerrainY(float worldX, float worldZ)
+    {
+        var dx = worldX - arenaCenter.x;
+        var dz = worldZ - arenaCenter.z;
+        var radial = Mathf.Sqrt(dx * dx + dz * dz);
+        var angle = Mathf.Atan2(dz, dx);
+        var dirX = Mathf.Cos(angle);
+        var dirZ = Mathf.Sin(angle);
+        var wallDist = PerimeterDistance(dirX, dirZ, innerHalfX, innerHalfZ);
+        var floorDist = FloorEdgeDistance(dirX, dirZ, wallDist);
+        var circleBase = Mathf.Max(innerHalfX, innerHalfZ) + 4f;
+
+        var extra = Mathf.Max(0f, radial - floorDist);
+        for (var iter = 0; iter < 3; iter++)
+        {
+            var morph = Mathf.Clamp01(extra / 110f);
+            var predicted = Mathf.Lerp(floorDist, circleBase, morph * 0.72f) + extra;
+            extra = Mathf.Max(0f, extra + (radial - predicted));
+        }
+
+        if (extra <= 2.8f)
+        {
+            var southMask = ComputeSouthMask(dirZ, 6f);
+            var swell = ValueNoise(worldX * 0.08f + terrainPhaseA, worldZ * 0.08f + terrainPhaseB);
+            var ring2Y = floorY + (swell * 0.35f - 0.05f) * southMask;
+            var t = Mathf.Clamp01((extra - 0.6f) / 2.2f);
+            return Mathf.Lerp(floorY - 0.02f, ring2Y, t);
+        }
+
+        var innerY = SampleInnerTerrainHeight(worldX, worldZ, extra, angle);
+        if (extra <= 46f)
+            return innerY;
+
+        var outerY = SampleOuterRidgeHeight(worldX, worldZ, extra, angle);
+        if (extra < 60f)
+        {
+            var outerStart = SampleInnerTerrainHeight(worldX, worldZ, 46f, angle) - 1.1f;
+            var blendT = (extra - 46f) / 14f;
+            var blendedOuter = Mathf.Lerp(outerStart, outerY, blendT);
+            return Mathf.Max(innerY, blendedOuter);
+        }
+
+        if (extra <= 82f)
+            return Mathf.Max(innerY, outerY);
+
+        return outerY;
+    }
+
+    private bool IsValidFloraPosition(float worldX, float worldZ, float footprintRadius)
+    {
+        if (IsInSouthCameraCorridor(worldX, worldZ))
+            return false;
+        var marginX = innerHalfX + footprintRadius + 2.2f;
+        var marginZ = innerHalfZ + footprintRadius + 2.2f;
+        return Mathf.Abs(worldX - arenaCenter.x) > marginX || Mathf.Abs(worldZ - arenaCenter.z) > marginZ;
     }
 
     private void CreateCombinedFoliageObject(
@@ -1342,7 +2006,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         if (decalShader == null)
             return;
 
-        EnsureSharedFoliageAssets();
+        EnsureSharedUtilityAssets();
         var quadMesh = TreadShredPrimitives.UnitQuad();
 
         var dustMat = new Material(decalShader)
@@ -1745,6 +2409,122 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         return tex;
     }
 
+    private static Texture2D BuildContactShadowTexture()
+    {
+        const int size = 64;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = "BackdropFloraShadowTex",
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+        var pixels = new Color32[size * size];
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var nx = (x + 0.5f) / size * 2f - 1f;
+                var ny = (y + 0.5f) / size * 2f - 1f;
+                var dist = Mathf.Sqrt(nx * nx + ny * ny);
+                var radial = Mathf.Clamp01(1f - dist);
+                var soft = radial * radial * (3f - 2f * radial);
+                var dapple = 0.88f + 0.12f * ValueNoise(x * 0.22f + 4.7f, y * 0.22f - 3.1f);
+                var alpha = Mathf.Clamp01(Mathf.Pow(soft, 1.35f) * dapple);
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply(false, true);
+        return tex;
+    }
+
+    private static ClimateFloraProfile FloraProfileForGround(int ground)
+    {
+        switch (ground)
+        {
+            case 1:
+                return new ClimateFloraProfile(
+                    "Flora/shrub-sagebrush",
+                    "Flora/accent-pricklypear",
+                    "Flora/grass-arid",
+                    new Color(0.94f, 0.92f, 0.86f, 1f),
+                    new Color(0.94f, 0.94f, 0.88f, 1f),
+                    new Color(0.96f, 0.92f, 0.84f, 1f),
+                    new Vector4(1.35f, 0.085f, 0.028f, 0.068f),
+                    0.64f, 0.82f, 0.28f, 3, false);
+            case 2:
+                return new ClimateFloraProfile(
+                    "Flora/shrub-chaparral",
+                    "Flora/shrub-sagebrush",
+                    "Flora/grass-steppe",
+                    new Color(0.92f, 0.94f, 0.86f, 1f),
+                    new Color(0.90f, 0.93f, 0.88f, 1f),
+                    new Color(0.94f, 0.94f, 0.86f, 1f),
+                    new Vector4(1.60f, 0.110f, 0.036f, 0.074f),
+                    0.66f, 0.66f, 0.90f, 4, true);
+            case 3:
+                return new ClimateFloraProfile(
+                    "Flora/shrub-mesquite",
+                    "Flora/accent-agave",
+                    "Flora/grass-arid",
+                    new Color(0.96f, 0.90f, 0.84f, 1f),
+                    new Color(0.94f, 0.92f, 0.88f, 1f),
+                    new Color(0.98f, 0.90f, 0.82f, 1f),
+                    new Vector4(1.45f, 0.095f, 0.032f, 0.072f),
+                    0.70f, 0.74f, 0.36f, 4, true);
+            case 4:
+                return new ClimateFloraProfile(
+                    "Flora/shrub-highland",
+                    "Flora/accent-fern",
+                    "Flora/grass-steppe",
+                    new Color(0.90f, 0.95f, 0.90f, 1f),
+                    new Color(0.90f, 0.96f, 0.90f, 1f),
+                    new Color(0.92f, 0.95f, 0.88f, 1f),
+                    new Vector4(2.10f, 0.155f, 0.052f, 0.086f),
+                    0.66f, 0.62f, 1.25f, 4, true);
+            case 5:
+                return new ClimateFloraProfile(
+                    "Flora/shrub-ocotillo",
+                    "Flora/accent-barrelcactus",
+                    "Flora/grass-arid",
+                    new Color(0.96f, 0.90f, 0.84f, 1f),
+                    new Color(0.95f, 0.93f, 0.86f, 1f),
+                    new Color(0.98f, 0.91f, 0.82f, 1f),
+                    new Vector4(1.50f, 0.092f, 0.030f, 0.070f),
+                    0.88f, 0.84f, 0.16f, 4, true);
+            case 6:
+                return new ClimateFloraProfile(
+                    "Flora/shrub-dune",
+                    "Flora/accent-agave",
+                    "Flora/grass-dune",
+                    new Color(0.98f, 0.94f, 0.84f, 1f),
+                    new Color(0.96f, 0.94f, 0.86f, 1f),
+                    new Color(0.99f, 0.95f, 0.84f, 1f),
+                    new Vector4(2.25f, 0.170f, 0.058f, 0.082f),
+                    0.62f, 0.74f, 0.38f, 4, true);
+            case 7:
+                return new ClimateFloraProfile(
+                    "Flora/shrub-alpine",
+                    "Flora/accent-fern",
+                    "Flora/grass-alpine",
+                    new Color(0.88f, 0.93f, 0.96f, 1f),
+                    new Color(0.88f, 0.94f, 0.95f, 1f),
+                    new Color(0.90f, 0.94f, 0.95f, 1f),
+                    new Vector4(1.95f, 0.135f, 0.046f, 0.088f),
+                    0.60f, 0.62f, 1.20f, 4, true);
+            default:
+                return new ClimateFloraProfile(
+                    "Flora/shrub-volcanic",
+                    "Flora/accent-fern",
+                    "Flora/grass-arid",
+                    new Color(0.94f, 0.88f, 0.84f, 1f),
+                    new Color(0.92f, 0.90f, 0.86f, 1f),
+                    new Color(0.94f, 0.88f, 0.82f, 1f),
+                    new Vector4(1.75f, 0.120f, 0.042f, 0.078f),
+                    0.64f, 0.62f, 1.15f, 4, true);
+        }
+    }
+
     private static AridPalette PaletteForGround(int ground)
     {
         switch (ground)
@@ -1843,8 +2623,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0xFF, 0xD6, 0xA8), 1.42f, new Vector3(38f, -24f, 0f),
                     Hex(0x7C, 0x66, 0x6A),
                     new Color(1.06f, 0.88f, 0.74f, 1f),
-                    new Color(0.96f, 0.84f, 0.72f, 1f),
-                    Hex(0xD8, 0x8C, 0x5C), 0.06f, 0.34f);
+                    new Color(1.02f, 0.94f, 0.86f, 1f),
+                    Hex(0xD8, 0x8C, 0x5C), 0.06f, 0.34f,
+                    0.62f, new Color(0.10f, 0.05f, 0.06f, 0.42f), 1.28f);
             case TimeOfDay.Noon:
                 return new TimeOfDayConfig(
                     Hex(0xE6, 0xDF, 0xCA),
@@ -1860,8 +2641,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0xFF, 0xF8, 0xEA), 1.56f, new Vector3(58f, 24f, 0f),
                     Hex(0x98, 0xA4, 0xB2),
                     new Color(1.08f, 1.04f, 0.96f, 1f),
-                    new Color(1.00f, 0.98f, 0.88f, 1f),
-                    Hex(0xDE, 0xD0, 0xB2), 0.05f, 0.18f);
+                    new Color(1.00f, 1.00f, 0.97f, 1f),
+                    Hex(0xDE, 0xD0, 0xB2), 0.05f, 0.18f,
+                    0.38f, new Color(0.06f, 0.05f, 0.04f, 0.44f), 1.06f);
             case TimeOfDay.Night:
                 return new TimeOfDayConfig(
                     Hex(0x26, 0x3D, 0x64),
@@ -1877,8 +2659,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0xA6, 0xC4, 0xFA), 1.18f, new Vector3(40f, 28f, 0f),
                     Hex(0x52, 0x62, 0x80),
                     new Color(0.56f, 0.66f, 0.86f, 1f),
-                    new Color(0.54f, 0.64f, 0.84f, 1f),
-                    Hex(0x46, 0x5C, 0x82), 0.04f, 0.28f);
+                    new Color(0.76f, 0.84f, 0.98f, 1f),
+                    Hex(0x46, 0x5C, 0x82), 0.04f, 0.28f,
+                    0.34f, new Color(0.02f, 0.03f, 0.06f, 0.34f), 1.18f);
             default:
                 return new TimeOfDayConfig(
                     Hex(0xFF, 0xBA, 0x70),
@@ -1894,8 +2677,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0xFF, 0xE2, 0xC2), 1.40f, new Vector3(34f, 34f, 0f),
                     Hex(0x76, 0x76, 0x8E),
                     new Color(1.04f, 0.94f, 0.84f, 1f),
-                    new Color(0.96f, 0.90f, 0.78f, 1f),
-                    Hex(0xE2, 0xB4, 0x96), 0.06f, 0.32f);
+                    new Color(1.01f, 0.96f, 0.90f, 1f),
+                    Hex(0xE2, 0xB4, 0x96), 0.06f, 0.32f,
+                    0.56f, new Color(0.08f, 0.06f, 0.09f, 0.40f), 1.24f);
         }
     }
 
