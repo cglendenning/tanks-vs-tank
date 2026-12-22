@@ -76,6 +76,8 @@ public static class TreadShredTankLook
         if (layer >= 0)
             EnsureKeyLight(layer);
 
+        TreadShredTankTracks.Attach(tank, parts, layer);
+
         var shadow = TreadShredDecal.Create(ShadowName, TreadShredDecal.Disc, new Color(0f, 0f, 0f, ShadowStrength));
         if (shadow == null)
             return;
