@@ -11,6 +11,7 @@ Shader "TreadShred/HorizonSky"
         _SunColor ("Sun Or Moon Color", Color) = (1.0, 0.88, 0.62, 1)
         _SunDir ("Sun Or Moon Direction", Vector) = (-0.28, 0.11, 0.95, 0)
         _SunParams ("Disc, Halo, Glow, Stars", Vector) = (0.9992, 52.0, 0.78, 0.0)
+        _MoonParams ("MoonVisible, MoonGlow, StarBoost, MilkyWayBoost", Vector) = (1.0, 0.0, 1.0, 1.0)
         _CloudSpeed ("Drift Speed", Float) = 0.014
     }
     SubShader
@@ -36,6 +37,7 @@ Shader "TreadShred/HorizonSky"
             fixed4 _SunColor;
             float4 _SunDir;
             float4 _SunParams;
+            float4 _MoonParams;
             float _CloudSpeed;
 
             struct appdata
@@ -107,7 +109,7 @@ Shader "TreadShred/HorizonSky"
                 sky = lerp(sky, _ZenithColor.rgb, zenT);
                 sky = lerp(sky, _GroundColor.rgb, downT);
 
-                float3 sunDir = _SunDir.xyz;
+                float3 sunDir = normalize(_SunDir.xyz);
                 float sunDot = saturate(dot(dir, sunDir));
                 float discEdge = _SunParams.x;
                 float sunDisc = smoothstep(discEdge - 0.00055, discEdge + 0.00028, sunDot);
@@ -117,51 +119,111 @@ Shader "TreadShred/HorizonSky"
                 float3 sunUp = cross(sunDir, sunRight);
                 float2 orbLocal = float2(dot(dir, sunRight), dot(dir, sunUp)) / max(discRadius, 0.001);
 
-                half horizonGlow = (half)(exp(-abs(h - 0.022) * 14.5) * _SunParams.z);
                 half tightHalo = (half)(pow(max(sunDot, 0.0001), _SunParams.y) * _SunParams.z);
-                half softHalo = (half)(pow(max(sunDot, 0.0001), 6.5) * 0.30 * _SunParams.z);
 
-                sky += _CloudRimColor.rgb * (horizonGlow * 0.28 + softHalo);
+                float isNight = step(0.01, _SunParams.w);
+                float moonVis = step(0.5, _MoonParams.x);
+                float moonGlow = max(0.0, _MoonParams.y) * moonVis;
+                float starBoost = max(0.0, _MoonParams.z);
+                float milkyBoost = max(0.0, _MoonParams.w);
 
-                if (_SunParams.w > 0.01)
+                if (isNight > 0.5)
                 {
-                    float milkyBand = exp(-pow((h - 0.11 - sin(az * 1.4 + 0.8) * 0.045) * 16.0, 2.0));
-                    float milkyNoise = CloudFbm(float2(az * 7.5, h * 36.0));
-                    sky += half3(0.10, 0.14, 0.24) * (half)(milkyBand * milkyNoise * 0.55 * _SunParams.w);
+                    float effectiveDisc = sunDisc * moonVis;
+                    float moonWash = lerp(1.0, saturate(1.0 - pow(max(sunDot, 0.0001), 6.5) * (0.52 + 0.36 * moonGlow)), moonVis);
 
-                    float starBand = smoothstep(0.025, 0.095, h) * (1.0 - sunDisc);
-                    float2 starUv = float2(az * 66.0, h * 185.0);
-                    float2 cell = floor(starUv);
-                    float2 f = frac(starUv) - 0.5;
-                    float rnd = Hash21(cell);
-                    float rnd2 = Hash21(cell + 19.37);
-                    float2 offset = (float2(rnd, rnd2) - 0.5) * 0.62;
-                    float dist = length(f - offset);
-                    float isStar = step(0.845, rnd);
-                    float twinkle = 0.68 + 0.32 * sin(i.phases.z * 2.5 + rnd2 * 28.0);
-                    float starSize = lerp(0.095, 0.20, step(0.955, rnd));
-                    float starCore = smoothstep(starSize, 0.01, dist) * isStar * twinkle * starBand * _SunParams.w;
-                    half3 starTint = lerp(half3(0.76, 0.88, 1.0), half3(1.0, 0.94, 0.80), (half)rnd2);
-                    sky += starTint * (half)(starCore * 1.50);
+                    if (moonVis > 0.5)
+                    {
+                        float moonAzBias = 0.68 + 0.52 * pow(max(sunDot, 0.0001), 2.2);
+                        half moonMist = (half)(exp(-abs(h - 0.020) * 10.5) * smoothstep(-0.04, 0.014, h) * (0.30 + 0.44 * moonGlow) * moonAzBias);
+                        sky += lerp(_HorizonColor.rgb, _CloudRimColor.rgb, (half)0.68) * moonMist;
 
-                    float2 starUv2 = float2(az * 128.0 + 13.7, h * 340.0);
-                    float2 cell2 = floor(starUv2);
-                    float2 f2 = frac(starUv2) - 0.5;
-                    float rndB = Hash21(cell2 + 41.2);
-                    float dist2 = length(f2 - (float2(rndB, Hash21(cell2 + 7.1)) - 0.5) * 0.55);
-                    float fineStar = smoothstep(0.11, 0.015, dist2) * step(0.90, rndB) * starBand * _SunParams.w;
-                    sky += half3(0.75, 0.84, 0.98) * (half)(fineStar * 0.65);
+                        half wideScatter = (half)(pow(max(sunDot, 0.0001), 3.2) * (0.14 + 0.28 * moonGlow) * smoothstep(-0.03, 0.08, h));
+                        half midHalo = (half)(pow(max(sunDot, 0.0001), 16.0) * (0.24 + 0.42 * moonGlow));
+                        half innerCorona = (half)(pow(max(sunDot, 0.0001), 90.0) * (0.46 + 0.54 * moonGlow));
 
-                    float maria = CloudFbm(orbLocal * 2.4 + float2(3.1, 1.8));
-                    float crater = ValueNoise2D(orbLocal * 7.5 + float2(-1.4, 2.7));
-                    float limb = saturate(1.0 - dot(orbLocal, orbLocal) * 0.36);
-                    float moonShade = lerp(0.72, 1.06, smoothstep(0.32, 0.72, maria * 0.78 + crater * 0.22)) * limb;
-                    half3 moonCol = _SunColor.rgb * (half)moonShade;
-                    sky += _SunColor.rgb * (tightHalo * 0.60);
-                    sky = lerp(sky, moonCol * 1.15, (half)sunDisc);
+                        sky += _CloudRimColor.rgb * half3(0.78, 0.90, 1.08) * wideScatter;
+                        sky += lerp(_CloudRimColor.rgb, _SunColor.rgb, (half)0.45) * midHalo;
+                        sky += _SunColor.rgb * (tightHalo * 0.55 + innerCorona);
+                    }
+                    else
+                    {
+                        half starAirglow = (half)(exp(-abs(h - 0.016) * 15.5) * smoothstep(-0.025, 0.012, h) * (0.36 + 0.14 * _SunParams.z));
+                        sky += lerp(_HorizonColor.rgb, _CloudRimColor.rgb, (half)0.52) * starAirglow;
+                    }
+
+                    float galacticCurve = 0.135 + sin(az * 1.35 + 0.65) * 0.058 + cos(az * 0.65 - 0.4) * 0.018;
+                    float galacticOffset = h - galacticCurve;
+                    float milkyCore = exp(-pow(galacticOffset * 15.5, 2.0));
+                    float milkyOuter = exp(-pow(galacticOffset * 7.5, 2.0));
+                    float milkyCloudA = CloudFbm(float2(az * 6.5, h * 30.0));
+                    float milkyCloudB = CloudFbm(float2(az * 14.0 - 3.2, h * 58.0 + 4.1));
+                    float riftNoise = (ValueNoise2D(float2(az * 9.5 + 1.8, h * 42.0)) - 0.5) * 0.018;
+                    float darkRift = exp(-pow((galacticOffset + riftNoise) * 44.0, 2.0));
+                    float riftCut = 1.0 - darkRift * (0.58 * smoothstep(0.32, 0.72, milkyCloudB));
+                    float milkyHorizonFade = smoothstep(0.018, 0.075, h);
+                    float milkyDensity = (milkyOuter * 0.42 + milkyCore * 0.85) * (0.45 + 0.85 * milkyCloudA) * riftCut * milkyHorizonFade;
+                    half3 milkyCol = lerp(half3(0.08, 0.12, 0.26), half3(0.24, 0.28, 0.42), (half)(milkyCore * milkyCloudB));
+                    milkyCol += half3(0.10, 0.08, 0.14) * (half)(milkyCore * milkyCloudA * (1.0 - darkRift));
+                    sky += milkyCol * (half)(milkyDensity * 0.62 * _SunParams.w * milkyBoost * moonWash);
+
+                    float starBand = smoothstep(0.018, 0.078, h) * (1.0 - effectiveDisc) * _SunParams.w * moonWash;
+
+                    float2 heroUv = float2(az * 42.0, h * 118.0);
+                    float2 heroCell = floor(heroUv);
+                    float2 heroF = frac(heroUv) - 0.5;
+                    float heroRnd = Hash21(heroCell + 3.17);
+                    float heroRnd2 = Hash21(heroCell + 29.41);
+                    float heroDist = length(heroF - (float2(heroRnd, heroRnd2) - 0.5) * 0.58);
+                    float heroMask = step(0.885, heroRnd);
+                    float heroTwinkle = 0.72 + 0.28 * sin(i.phases.z * 2.1 + heroRnd2 * 34.0);
+                    float heroCore = (1.0 - smoothstep(0.01, 0.115, heroDist)) * heroMask;
+                    float heroBloom = (1.0 - smoothstep(0.02, 0.28, heroDist)) * heroMask * 0.34;
+                    half3 heroTint = heroRnd2 < 0.38
+                        ? half3(0.66, 0.84, 1.0)
+                        : (heroRnd2 < 0.72 ? half3(0.98, 0.98, 1.0) : half3(1.0, 0.84, 0.58));
+                    sky += heroTint * (half)((heroCore * 1.25 + heroBloom) * heroTwinkle * starBand * starBoost);
+
+                    float2 medUv = float2(az * 78.0 + 7.3, h * 215.0 + 2.1);
+                    float2 medCell = floor(medUv);
+                    float2 medF = frac(medUv) - 0.5;
+                    float medRnd = Hash21(medCell + 11.9);
+                    float medRnd2 = Hash21(medCell + 47.6);
+                    float medDist = length(medF - (float2(medRnd, medRnd2) - 0.5) * 0.60);
+                    float medMask = step(0.815, medRnd);
+                    float medTwinkle = 0.66 + 0.34 * sin(i.phases.z * 2.8 + medRnd2 * 29.0);
+                    float medSize = lerp(0.085, 0.165, step(0.94, medRnd));
+                    float medStar = (1.0 - smoothstep(0.01, medSize, medDist)) * medMask * medTwinkle;
+                    half3 medTint = lerp(half3(0.74, 0.86, 1.0), half3(1.0, 0.93, 0.80), (half)medRnd2);
+                    sky += medTint * (half)(medStar * 1.15 * starBand * starBoost);
+
+                    float2 dustUv = float2(az * 156.0 + 19.4, h * 410.0 + 11.7);
+                    float2 dustCell = floor(dustUv);
+                    float2 dustF = frac(dustUv) - 0.5;
+                    float dustRnd = Hash21(dustCell + 61.3);
+                    float dustRnd2 = Hash21(dustCell + 83.7);
+                    float dustDist = length(dustF - (float2(dustRnd, dustRnd2) - 0.5) * 0.56);
+                    float dustThreshold = lerp(0.875, 0.72, milkyCore * saturate(milkyBoost - 0.45));
+                    float dustStar = (1.0 - smoothstep(0.01, 0.11, dustDist)) * step(dustThreshold, dustRnd);
+                    half3 dustTint = lerp(half3(0.70, 0.80, 0.98), half3(0.96, 0.92, 0.86), (half)dustRnd2);
+                    sky += dustTint * (half)(dustStar * 0.58 * starBand * starBoost);
+
+                    if (moonVis > 0.5)
+                    {
+                        float maria = CloudFbm(orbLocal * 2.4 + float2(3.1, 1.8));
+                        float crater = ValueNoise2D(orbLocal * 7.5 + float2(-1.4, 2.7));
+                        float limb = saturate(1.0 - dot(orbLocal, orbLocal) * 0.36);
+                        float moonShade = lerp(0.72, 1.06, smoothstep(0.32, 0.72, maria * 0.78 + crater * 0.22)) * limb;
+                        half3 moonCol = _SunColor.rgb * (half)moonShade;
+                        sky = lerp(sky, moonCol * (half)(1.18 + 0.12 * moonGlow), (half)sunDisc);
+                    }
                 }
                 else
                 {
+                    half horizonGlow = (half)(exp(-abs(h - 0.022) * 14.5) * _SunParams.z);
+                    half softHalo = (half)(pow(max(sunDot, 0.0001), 6.5) * 0.30 * _SunParams.z);
+                    sky += _CloudRimColor.rgb * (horizonGlow * 0.28 + softHalo);
+
                     float rayAngle = atan2(orbLocal.y, orbLocal.x);
                     float rayWave = 0.5 + 0.5 * sin(rayAngle * 7.0 + i.phases.w * 0.15) * cos(rayAngle * 11.0 - 0.7);
                     float godRays = pow(max(sunDot, 0.0001), 10.0) * rayWave * smoothstep(0.0, 0.05, h) * _SunParams.z;
@@ -178,13 +240,36 @@ Shader "TreadShred/HorizonSky"
                 float cDetail = CloudFbm(cloudUv * 2.15 + float2(i.phases.y * 0.4, 2.3));
                 float cloudShape = cMain * 0.68 + cDetail * 0.32;
                 float cloudBand = smoothstep(0.020, 0.070, h) * (1.0 - smoothstep(0.16, 0.32, h));
-                float cloudDensity = smoothstep(0.47, 0.78, cloudShape) * cloudBand;
 
                 float sunSample = CloudFbm(cloudUv + float2(dot(dir, sunRight) * -0.18, -0.06));
                 float silverLining = saturate((cloudShape - sunSample) * 3.2 + 0.35);
-                float cloudLight = saturate(0.22 + pow(max(sunDot, 0.0001), 3.5) * 0.85 + silverLining * 0.45);
-                half3 cloudCol = lerp(_CloudTint.rgb, _CloudRimColor.rgb, (half)saturate(cloudLight * 0.82));
-                sky = lerp(sky, cloudCol, (half)(cloudDensity * 0.64));
+
+                if (isNight > 0.5)
+                {
+                    if (moonVis > 0.5)
+                    {
+                        float cloudDensity = smoothstep(0.46, 0.78, cloudShape) * cloudBand;
+                        float moonCloudScatter = pow(max(sunDot, 0.0001), 2.8) * (0.95 + 0.45 * moonGlow);
+                        float cloudLight = saturate(0.20 + moonCloudScatter + silverLining * (0.52 + 0.22 * moonGlow));
+                        half3 moonCloudCol = lerp(_CloudTint.rgb, _CloudRimColor.rgb, (half)saturate(cloudLight * 0.88));
+                        half silverEdge = (half)(saturate(silverLining * moonCloudScatter * 0.65) * (0.35 + 0.45 * moonGlow));
+                        moonCloudCol += _SunColor.rgb * silverEdge;
+                        sky = lerp(sky, moonCloudCol, (half)(cloudDensity * 0.62));
+                    }
+                    else
+                    {
+                        float wispDensity = smoothstep(0.56, 0.86, cloudShape) * cloudBand;
+                        half3 darkCloudCol = lerp(_CloudTint.rgb, _CloudRimColor.rgb, (half)(0.16 + silverLining * 0.14));
+                        sky = lerp(sky, darkCloudCol, (half)(wispDensity * 0.22));
+                    }
+                }
+                else
+                {
+                    float cloudDensity = smoothstep(0.47, 0.78, cloudShape) * cloudBand;
+                    float cloudLight = saturate(0.22 + pow(max(sunDot, 0.0001), 3.5) * 0.85 + silverLining * 0.45);
+                    half3 cloudCol = lerp(_CloudTint.rgb, _CloudRimColor.rgb, (half)saturate(cloudLight * 0.82));
+                    sky = lerp(sky, cloudCol, (half)(cloudDensity * 0.64));
+                }
 
                 return fixed4(saturate(sky), 1.0);
             }

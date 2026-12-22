@@ -19,6 +19,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private const float BaseSkyDomeRadius = 380f;
     private const float MinimumFarClip = 440f;
     private const int TerrainSectors = 108;
+    private const int OuterTerrainSectors = 192;
     private const int OuterTextureSize = 256;
     private const int FoliageTextureSize = 256;
     private const int DustWispCount = 6;
@@ -31,7 +32,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private static readonly float[] OuterExtraDistances =
     {
-        46f, 60f, 76f, 96f, 120f, 148f, 178f, 210f, 244f, 280f
+        46f, 58f, 72f, 88f, 106f, 126f, 148f, 172f, 198f, 226f, 254f, 284f
     };
 
     private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -46,7 +47,14 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private static readonly int SunColorId = Shader.PropertyToID("_SunColor");
     private static readonly int SunDirId = Shader.PropertyToID("_SunDir");
     private static readonly int SunParamsId = Shader.PropertyToID("_SunParams");
+    private static readonly int MoonParamsId = Shader.PropertyToID("_MoonParams");
     private static readonly int CloudSpeedId = Shader.PropertyToID("_CloudSpeed");
+    private static readonly int DetailTexId = Shader.PropertyToID("_DetailTex");
+    private static readonly int RockTexId = Shader.PropertyToID("_RockTex");
+    private static readonly int AerialColorId = Shader.PropertyToID("_AerialColor");
+    private static readonly int AerialStrengthId = Shader.PropertyToID("_AerialStrength");
+    private static readonly int MoonGlowColorId = Shader.PropertyToID("_MoonGlowColor");
+    private static readonly int MoonGlowStrengthId = Shader.PropertyToID("_MoonGlowStrength");
     private static readonly int SandColorId = Shader.PropertyToID("_SandColor");
     private static readonly int RockColorId = Shader.PropertyToID("_RockColor");
     private static readonly int StrataColorId = Shader.PropertyToID("_StrataColor");
@@ -64,6 +72,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private static TreadShredBattlefieldBackdrop activeInstance;
 
     private static readonly Dictionary<string, Texture2D> cachedFloraResources = new Dictionary<string, Texture2D>();
+    private static readonly Dictionary<string, Texture2D> cachedTerrainResources = new Dictionary<string, Texture2D>();
     private static Texture2D cachedShrubTex;
     private static Texture2D cachedAgaveTex;
     private static Texture2D cachedGrassTex;
@@ -122,8 +131,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     {
         Sunset = 0,
         Noon = 1,
-        Night = 2,
-        Sunrise = 3
+        MoonlitNight = 2,
+        Sunrise = 3,
+        StarlitNight = 4
     }
 
     private enum FloraFallbackKind
@@ -223,6 +233,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         public readonly float SunHaloPower;
         public readonly float GlowIntensity;
         public readonly float StarIntensity;
+        public readonly float MoonVisible;
+        public readonly float MoonGlow;
+        public readonly float StarBoost;
+        public readonly float MilkyWayBoost;
         public readonly Color FogColor;
         public readonly Color LightColor;
         public readonly float LightIntensity;
@@ -233,6 +247,14 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         public readonly Color DustColor;
         public readonly float DustAlpha;
         public readonly float TerrainRimStrength;
+        public readonly Color AerialColor;
+        public readonly float AerialStrength;
+        public readonly Color MoonGlowColor;
+        public readonly float MoonGlowStrength;
+        public readonly float TerrainLightScale;
+        public readonly float TerrainAmbientScale;
+        public readonly Color FloraRimColor;
+        public readonly float FloraRimStrength;
         public readonly float FloraTranslucency;
         public readonly Color ContactShadowColor;
         public readonly float ShadowElongation;
@@ -250,6 +272,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             float sunHaloPower,
             float glowIntensity,
             float starIntensity,
+            float moonVisible,
+            float moonGlow,
+            float starBoost,
+            float milkyWayBoost,
             Color fogColor,
             Color lightColor,
             float lightIntensity,
@@ -260,6 +286,14 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             Color dustColor,
             float dustAlpha,
             float terrainRimStrength,
+            Color aerialColor,
+            float aerialStrength,
+            Color moonGlowColor,
+            float moonGlowStrength,
+            float terrainLightScale,
+            float terrainAmbientScale,
+            Color floraRimColor,
+            float floraRimStrength,
             float floraTranslucency,
             Color contactShadowColor,
             float shadowElongation)
@@ -276,6 +310,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             SunHaloPower = sunHaloPower;
             GlowIntensity = glowIntensity;
             StarIntensity = starIntensity;
+            MoonVisible = moonVisible;
+            MoonGlow = moonGlow;
+            StarBoost = starBoost;
+            MilkyWayBoost = milkyWayBoost;
             FogColor = fogColor;
             LightColor = lightColor;
             LightIntensity = lightIntensity;
@@ -286,6 +324,14 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             DustColor = dustColor;
             DustAlpha = dustAlpha;
             TerrainRimStrength = terrainRimStrength;
+            AerialColor = aerialColor;
+            AerialStrength = aerialStrength;
+            MoonGlowColor = moonGlowColor;
+            MoonGlowStrength = moonGlowStrength;
+            TerrainLightScale = terrainLightScale;
+            TerrainAmbientScale = terrainAmbientScale;
+            FloraRimColor = floraRimColor;
+            FloraRimStrength = floraRimStrength;
             FloraTranslucency = floraTranslucency;
             ContactShadowColor = contactShadowColor;
             ShadowElongation = shadowElongation;
@@ -316,6 +362,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         quitHookRegistered = false;
         activeInstance = null;
         cachedFloraResources.Clear();
+        cachedTerrainResources.Clear();
         cachedShrubTex = null;
         cachedAgaveTex = null;
         cachedGrassTex = null;
@@ -334,6 +381,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private static void DisposeSharedAssets()
     {
         cachedFloraResources.Clear();
+        cachedTerrainResources.Clear();
         DestroyStatic(ref cachedShrubTex);
         DestroyStatic(ref cachedAgaveTex);
         DestroyStatic(ref cachedGrassTex);
@@ -388,6 +436,14 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         return mission >= 1 && mission <= ProgressionRules.MissionCount;
     }
 
+    private static TimeOfDay TimeOfDayForMission(int mission)
+    {
+        var slot = (mission - 1) % 4;
+        if (slot == 2)
+            return ((mission - 1) / 4) % 2 == 0 ? TimeOfDay.MoonlitNight : TimeOfDay.StarlitNight;
+        return (TimeOfDay)slot;
+    }
+
     private void Build(int mission)
     {
         activeInstance = this;
@@ -396,7 +452,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         currentGround = GroundRules.GroundFor(mission);
         expectedFloorTextureName = "ground-" + currentGround;
         palette = PaletteForGround(currentGround);
-        timeOfDay = ConfigForTimeOfDay((TimeOfDay)((mission - 1) % 4));
+        timeOfDay = ConfigForTimeOfDay(TimeOfDayForMission(mission));
         rngState = (uint)(mission * 7919 + currentGround * 104729 + 31337);
         terrainPhaseA = NextRange(0f, Mathf.PI * 2f);
         terrainPhaseB = NextRange(0f, Mathf.PI * 2f);
@@ -651,6 +707,8 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         mat.SetColor(SunColorId, timeOfDay.SunColor);
         mat.SetVector(SunDirId, new Vector4(timeOfDay.SunDirection.x, timeOfDay.SunDirection.y, timeOfDay.SunDirection.z, 0f));
         mat.SetVector(SunParamsId, new Vector4(timeOfDay.SunDiscSharpness, timeOfDay.SunHaloPower, timeOfDay.GlowIntensity, timeOfDay.StarIntensity));
+        if (mat.HasProperty(MoonParamsId))
+            mat.SetVector(MoonParamsId, new Vector4(timeOfDay.MoonVisible, timeOfDay.MoonGlow, timeOfDay.StarBoost, timeOfDay.MilkyWayBoost));
         mat.SetFloat(CloudSpeedId, 0.014f);
         createdMaterials.Add(mat);
 
@@ -692,6 +750,34 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         CreateMeshObject("BackdropTerrainOuter", outerMesh, outerMat, false);
     }
 
+    private static string DetailTerrainResourceForGround(int ground)
+    {
+        switch (ground)
+        {
+            case 1:
+            case 2:
+            case 6:
+                return "Terrain/hill-sandstone";
+            case 3:
+            case 5:
+                return "Terrain/hill-redrock";
+            default:
+                return "Terrain/hill-alpine";
+        }
+    }
+
+    private static Texture2D ResolveTerrainTexture(string resourcePath)
+    {
+        if (string.IsNullOrEmpty(resourcePath))
+            return null;
+        if (cachedTerrainResources.TryGetValue(resourcePath, out var cached) && cached != null)
+            return cached;
+        var loaded = Resources.Load<Texture2D>(resourcePath);
+        if (loaded != null)
+            cachedTerrainResources[resourcePath] = loaded;
+        return loaded;
+    }
+
     private Material CreateAridTerrainMaterial(Texture2D macroTexture)
     {
         var shader = TreadShredShaders.Load(TerrainShaderName, TerrainShaderResource) ?? Resources.Load<Shader>(SparkShaderResource);
@@ -704,6 +790,18 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             name = "BackdropAridTerrainMat",
             mainTexture = macroTexture
         };
+        if (mat.HasProperty(DetailTexId))
+        {
+            var detailTex = ResolveTerrainTexture(DetailTerrainResourceForGround(currentGround));
+            if (detailTex != null)
+                mat.SetTexture(DetailTexId, detailTex);
+        }
+        if (mat.HasProperty(RockTexId))
+        {
+            var rockTex = ResolveTerrainTexture("Terrain/hill-cliff");
+            if (rockTex != null)
+                mat.SetTexture(RockTexId, rockTex);
+        }
         if (mat.HasProperty(SandColorId))
             mat.SetColor(SandColorId, palette.MidTerrain);
         if (mat.HasProperty(RockColorId))
@@ -713,13 +811,21 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         if (mat.HasProperty(SunDirId))
             mat.SetVector(SunDirId, new Vector4(keyDir.x, keyDir.y, keyDir.z, 0f));
         if (mat.HasProperty(SunColorId))
-            mat.SetColor(SunColorId, timeOfDay.LightColor * Mathf.Clamp(timeOfDay.LightIntensity * 0.72f, 0.65f, 1.15f));
+            mat.SetColor(SunColorId, timeOfDay.LightColor * (Mathf.Clamp(timeOfDay.LightIntensity * 0.72f, 0.65f, 1.15f) * timeOfDay.TerrainLightScale));
         if (mat.HasProperty(AmbientColorId))
-            mat.SetColor(AmbientColorId, timeOfDay.AmbientColor * 1.15f);
+            mat.SetColor(AmbientColorId, timeOfDay.AmbientColor * timeOfDay.TerrainAmbientScale);
         if (mat.HasProperty(RimColorId))
             mat.SetColor(RimColorId, timeOfDay.CloudRimColor);
         if (mat.HasProperty(RimStrengthId))
             mat.SetFloat(RimStrengthId, timeOfDay.TerrainRimStrength);
+        if (mat.HasProperty(AerialColorId))
+            mat.SetColor(AerialColorId, timeOfDay.AerialColor);
+        if (mat.HasProperty(AerialStrengthId))
+            mat.SetFloat(AerialStrengthId, timeOfDay.AerialStrength);
+        if (mat.HasProperty(MoonGlowColorId))
+            mat.SetColor(MoonGlowColorId, timeOfDay.MoonGlowColor);
+        if (mat.HasProperty(MoonGlowStrengthId))
+            mat.SetFloat(MoonGlowStrengthId, timeOfDay.MoonGlowStrength);
         createdMaterials.Add(mat);
         return mat;
     }
@@ -887,10 +993,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private Mesh BuildOuterRidgeMesh()
     {
         var ringCount = OuterExtraDistances.Length;
-        var cols = TerrainSectors + 1;
+        var cols = OuterTerrainSectors + 1;
         var vertices = new Vector3[ringCount * cols];
         var uvs = new Vector2[ringCount * cols];
-        var triangles = new int[(ringCount - 1) * TerrainSectors * 6];
+        var triangles = new int[(ringCount - 1) * OuterTerrainSectors * 6];
         var minExtra = OuterExtraDistances[0];
         var spanExtra = OuterExtraDistances[ringCount - 1] - minExtra;
 
@@ -898,9 +1004,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         {
             var extra = OuterExtraDistances[r];
             var v = (extra - minExtra) / spanExtra;
-            for (var s = 0; s <= TerrainSectors; s++)
+            for (var s = 0; s <= OuterTerrainSectors; s++)
             {
-                var u = (float)s / TerrainSectors;
+                var u = (float)s / OuterTerrainSectors;
                 var angle = u * Mathf.PI * 2f;
                 var pos = SampleFloorOutwardPoint(angle, extra);
                 var y = SampleOuterRidgeHeight(pos.x, pos.z, extra, angle);
@@ -916,7 +1022,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var ti = 0;
         for (var r = 0; r < ringCount - 1; r++)
         {
-            for (var s = 0; s < TerrainSectors; s++)
+            for (var s = 0; s < OuterTerrainSectors; s++)
             {
                 var v00 = r * cols + s;
                 var v01 = r * cols + s + 1;
@@ -992,50 +1098,83 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var n2 = ValueNoise(worldX * 0.062f - terrainPhaseB, worldZ * 0.062f + terrainPhaseA);
         var n3 = ValueNoise(worldX * 0.13f + 4.3f, worldZ * 0.13f - 2.7f);
 
-        var rollRamp = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((extraDist - 6f) / 56f));
+        var rollRamp = SmoothRange(6f, 62f, extraDist);
         var aridUndulation = (n1 * 2.4f + n2 * 0.9f + n3 * 0.3f - 0.65f) * rollRamp;
-        var desertSlope = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((extraDist - 32f) / 54f)) * 1.4f;
+        var desertSlope = SmoothRange(32f, 86f, extraDist) * 1.4f;
 
         return floorY + (aridUndulation + desertSlope) * southMask;
     }
 
     private float SampleOuterRidgeHeight(float worldX, float worldZ, float extraDist, float angle)
     {
+        var dirX = Mathf.Cos(angle);
         var dirZ = Mathf.Sin(angle);
         var southMask = ComputeSouthMask(dirZ, extraDist);
 
         var baseInner = SampleInnerTerrainHeight(worldX, worldZ, Mathf.Min(extraDist, 62f), angle) - floorY;
 
-        var n1 = ValueNoise(worldX * 0.015f + terrainPhaseA, worldZ * 0.015f + terrainPhaseB);
-        var n2 = ValueNoise(worldX * 0.036f - terrainPhaseB, worldZ * 0.036f + terrainPhaseA);
-        var n3 = ValueNoise(worldX * 0.075f + 2.4f, worldZ * 0.075f - 5.1f);
+        var ridgeMacro = RidgedMultifractal(worldX * 0.0115f, worldZ * 0.0115f, terrainPhaseA, terrainPhaseB);
+        var ridgeCrag = RidgedMultifractal(worldX * 0.026f + 6.4f, worldZ * 0.026f - 4.1f, terrainPhaseB, terrainPhaseA);
 
-        var midHillRamp = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((extraDist - 52f) / 72f))
-            * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((extraDist - 155f) / 90f)));
-        var rawMid = Mathf.Clamp01(n1 * 0.65f + n2 * 0.35f);
+        var spurA = RidgedOctave(dirX * 4.6f + terrainPhaseA * 0.7f, dirZ * 4.6f + terrainPhaseB * 0.7f);
+        var spurB = RidgedOctave(dirX * 9.4f - terrainPhaseB * 0.9f + 2.3f, dirZ * 9.4f + terrainPhaseA * 0.9f - 1.7f);
+        var radialSpurs = spurA * 0.65f + spurB * 0.35f;
+
+        var canyonNoise = ValueNoise(dirX * 6.2f + worldX * 0.006f + 5.1f, dirZ * 6.2f + worldZ * 0.006f - 3.8f);
+        var canyonCarve = 1f - SmoothRange(0.60f, 0.94f, canyonNoise) * 0.44f;
+
+        var midHillRamp = SmoothRange(50f, 118f, extraDist) * (1f - SmoothRange(158f, 248f, extraDist));
+        var rawMid = Mathf.Clamp01(ridgeMacro * 0.56f + radialSpurs * 0.28f + ridgeCrag * 0.16f) * canyonCarve;
         var terracedMid = ApplyMesaStep(rawMid, palette.MesaFlatness);
-        var midHills = terracedMid * palette.HillHeight * 0.38f * midHillRamp;
+        var midHills = terracedMid * palette.HillHeight * 0.42f * midHillRamp;
 
-        var farRamp = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((extraDist - 125f) / 118f));
-        var ridgeWave = 0.5f + 0.5f * Mathf.Sin(angle * 4f + terrainPhaseA + n1 * 1.8f);
-        var secondaryWave = 0.5f + 0.5f * Mathf.Sin(angle * 7f - terrainPhaseB + n2 * 1.4f);
-        var smoothCrest = Mathf.Clamp01(ridgeWave * 0.55f + secondaryWave * 0.30f + n3 * 0.15f);
-        var mesaCrest = ApplyMesaStep(smoothCrest, palette.MesaFlatness * 0.68f);
+        var farRamp = SmoothRange(112f, 242f, extraDist);
+        var massifA = ValueNoise(dirX * 1.85f + terrainPhaseA * 0.5f, dirZ * 1.85f - terrainPhaseB * 0.5f);
+        var massifB = ValueNoise(dirX * 3.7f - terrainPhaseB * 0.6f + 4.9f, dirZ * 3.7f + terrainPhaseA * 0.6f - 2.4f);
+        var asymEnvelope = Mathf.Lerp(0.46f, 1.24f, Mathf.Clamp01(massifA * 0.64f + massifB * 0.36f));
+
+        var sharpCrest = Mathf.Clamp01(ridgeMacro * 0.48f + ridgeCrag * 0.30f + radialSpurs * 0.22f);
+        var sharpened = Mathf.Lerp(sharpCrest, Mathf.Pow(sharpCrest, 0.82f) * 1.08f, 1f - palette.MesaFlatness * 0.65f);
+        var profiledCrest = ApplyMesaStep(Mathf.Clamp01(sharpened * canyonCarve), palette.MesaFlatness * 0.64f);
 
         var passDelta = Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, passAngle * Mathf.Rad2Deg));
-        var sunPassDip = Mathf.Lerp(0.24f, 1f, Mathf.SmoothStep(10f, 40f, passDelta));
+        var sunPassDip = Mathf.Lerp(0.26f, 1f, SmoothRange(10f, 38f, passDelta));
 
-        var farMountains = mesaCrest * palette.HillHeight * 0.70f * farRamp * sunPassDip;
+        var farMountains = profiledCrest * asymEnvelope * palette.HillHeight * 0.84f * farRamp * sunPassDip;
         return floorY + baseInner + (midHills + farMountains) * southMask;
+    }
+
+    private static float RidgedOctave(float x, float y)
+    {
+        var n = ValueNoise(x, y);
+        var ridge = 1f - Mathf.Abs(2f * n - 1f);
+        return ridge * ridge;
+    }
+
+    private static float RidgedMultifractal(float x, float y, float phaseA, float phaseB)
+    {
+        var warpX = (ValueNoise(x * 0.65f + phaseA, y * 0.65f - phaseB) - 0.5f) * 1.35f;
+        var warpY = (ValueNoise(x * 0.65f - phaseB + 7.3f, y * 0.65f + phaseA - 3.9f) - 0.5f) * 1.35f;
+        var wx = x + warpX;
+        var wy = y + warpY;
+
+        var r1 = RidgedOctave(wx, wy);
+        var w1 = Mathf.Clamp01(r1 * 1.35f);
+        var r2 = RidgedOctave(wx * 2.13f + 4.7f, wy * 2.13f - 6.1f) * (0.45f + 0.55f * w1);
+        var r3 = RidgedOctave(wx * 4.41f - 9.2f, wy * 4.41f + 3.4f) * (0.35f + 0.65f * r2);
+        var r4 = RidgedOctave(wx * 8.95f + 1.9f, wy * 8.95f - 8.5f) * 0.5f;
+
+        return Mathf.Clamp01(r1 * 0.52f + r2 * 0.28f + r3 * 0.14f + r4 * 0.06f);
     }
 
     private static float ApplyMesaStep(float value, float flatness)
     {
         if (flatness <= 0.01f)
             return value;
-        return value < 0.56f
-            ? value
-            : Mathf.Lerp(value, 0.56f + (value - 0.56f) * 0.25f, flatness);
+        if (value < 0.54f)
+            return value;
+        var plateau = 0.54f + (value - 0.54f) * 0.26f;
+        return Mathf.Lerp(value, plateau, flatness);
     }
 
     private static float ComputeSouthMask(float dirZ, float outwardDist)
@@ -1045,7 +1184,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var southFactor = Mathf.Clamp01((0.05f - dirZ) / 0.55f);
         var nearFloor = Mathf.Lerp(1f, 0.02f, southFactor);
         var farAllow = Mathf.Lerp(1f, 0.28f, southFactor);
-        var distT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((outwardDist - 90f) / 70f));
+        var distT = SmoothRange(90f, 160f, outwardDist);
         return Mathf.Lerp(nearFloor, farAllow, distT);
     }
 
@@ -1078,21 +1217,21 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 var gritB = ValueNoise(pos.x * 0.21f - 3.7f, pos.z * 0.21f + 9.2f);
                 var strata = 0.5f + 0.5f * Mathf.Sin(h * 0.95f + gritA * 2.4f);
 
-                var distT = Mathf.SmoothStep(0.08f, 0.82f, v);
+                var distT = SmoothRange(0.08f, 0.82f, v);
                 var elevT = Mathf.Clamp01((h - 1.5f) / Mathf.Max(1f, palette.HillHeight * 0.58f));
 
-                var nearFloorMatch = palette.MidTerrain * 0.50f;
+                var nearFloorMatch = palette.MidTerrain * 0.62f;
                 var ridgeBlend = Color.Lerp(palette.MidTerrain, palette.HillColor, Mathf.Clamp01(distT * 0.55f + elevT * 0.50f));
                 ridgeBlend = Color.Lerp(ridgeBlend, palette.StrataAccent, strata * (0.20f + elevT * 0.34f));
-                var color = Color.Lerp(nearFloorMatch, ridgeBlend, Mathf.SmoothStep(0.0f, 0.28f, v));
+                var color = Color.Lerp(nearFloorMatch, ridgeBlend, SmoothRange(0.0f, 0.28f, v));
 
                 var variation = (gritA * 0.62f + gritB * 0.38f - 0.5f) * 0.16f;
                 color.r = Mathf.Clamp01((color.r + variation) * timeOfDay.TerrainGrade.r);
                 color.g = Mathf.Clamp01((color.g + variation * 0.95f) * timeOfDay.TerrainGrade.g);
                 color.b = Mathf.Clamp01((color.b + variation * 0.90f) * timeOfDay.TerrainGrade.b);
 
-                var aerialT = Mathf.SmoothStep(0.62f, 1.0f, v) * 0.32f;
-                color = Color.Lerp(color, timeOfDay.FogColor, aerialT);
+                var aerialT = SmoothRange(0.62f, 1.0f, v) * 0.30f;
+                color = Color.Lerp(color, timeOfDay.AerialColor, aerialT);
 
                 pixels[py * OuterTextureSize + px] = color;
             }
@@ -1175,15 +1314,15 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
         var shrubMat = CreateFoliageMaterial(
             foliageShader, "BackdropDesertShrubMat", shrubTex,
-            shrubFallback ? ScaleFallbackTint(palette.ShrubBase) : new Color(1.16f, 1.16f, 1.16f, 1f),
+            shrubFallback ? ScaleFallbackTint(palette.ShrubBase) : new Color(1.02f, 1.02f, 1.02f, 1f),
             0.40f, timeOfDay.FloraTranslucency, shrubWind);
         var accentMat = CreateFoliageMaterial(
             foliageShader, "BackdropDesertAgaveMat", accentTex,
-            accentFallback ? ScaleFallbackTint(palette.AgaveBase) : new Color(1.16f, 1.16f, 1.16f, 1f),
+            accentFallback ? ScaleFallbackTint(palette.AgaveBase) : new Color(1.02f, 1.02f, 1.02f, 1f),
             0.40f, timeOfDay.FloraTranslucency * (profile.AccentWindScale > 0.7f ? 1.08f : 0.78f), accentWind);
         var grassMat = CreateFoliageMaterial(
             foliageShader, "BackdropDesertGrassMat", grassTex,
-            grassFallback ? ScaleFallbackTint(palette.GrassBase) : new Color(1.18f, 1.18f, 1.15f, 1f),
+            grassFallback ? ScaleFallbackTint(palette.GrassBase) : new Color(1.06f, 1.06f, 1.04f, 1f),
             0.36f, timeOfDay.FloraTranslucency * 1.28f, grassWind);
 
         var colonyCenters = new List<Vector2>(96);
@@ -1264,6 +1403,11 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             mainTexture = texture,
             color = matTint
         };
+        var groundSoilColor = new Color(
+            Mathf.Clamp01(palette.MidTerrain.r * timeOfDay.TerrainGrade.r),
+            Mathf.Clamp01(palette.MidTerrain.g * timeOfDay.TerrainGrade.g),
+            Mathf.Clamp01(palette.MidTerrain.b * timeOfDay.TerrainGrade.b),
+            1f);
         if (mat.HasProperty(CutoffId))
             mat.SetFloat(CutoffId, cutoff);
         if (mat.HasProperty(SunDirId))
@@ -1276,6 +1420,12 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             mat.SetFloat(TranslucencyId, translucency);
         if (mat.HasProperty(WindParamsId))
             mat.SetVector(WindParamsId, windParams);
+        if (mat.HasProperty(GroundColorId))
+            mat.SetColor(GroundColorId, groundSoilColor);
+        if (mat.HasProperty(RimColorId))
+            mat.SetColor(RimColorId, timeOfDay.FloraRimColor);
+        if (mat.HasProperty(RimStrengthId))
+            mat.SetFloat(RimStrengthId, timeOfDay.FloraRimStrength);
         createdMaterials.Add(mat);
         return mat;
     }
@@ -1314,27 +1464,27 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
             var heroY = SampleTerrainY(basePos.x, basePos.z);
             var heroPos = new Vector3(basePos.x, heroY, basePos.z);
-            var heroHeight = heroWidth * profile.ShrubHeightRatio * NextRange(0.92f, 1.18f);
+            var heroHeight = heroWidth * profile.ShrubHeightRatio * NextRange(0.82f, 1.24f);
             var heroTint = VaryFoliageColor(profile.ShrubTint);
 
             AppendShrubGeometry(shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, heroPos, heroWidth, heroHeight, 4, 2, heroTint);
-            AppendContactShadow(shadowVerts, shadowUvs, shadowTris, heroPos.x, heroPos.z, heroWidth * 0.56f, heroWidth * 0.56f, 0f, false, heroHeight);
+            AppendContactShadow(shadowVerts, shadowUvs, shadowTris, heroPos.x, heroPos.z, heroWidth * 0.60f, heroWidth * 0.60f, 0f, false, heroHeight);
 
-            var companionCount = NextFloat() < 0.52f ? 2 : 1;
+            var companionCount = NextFloat() < 0.24f ? 3 : (NextFloat() < 0.56f ? 2 : 1);
             var companionBaseAngle = NextRange(0f, Mathf.PI * 2f);
             for (var c = 0; c < companionCount; c++)
             {
-                var cAngle = companionBaseAngle + c * NextRange(1.95f, 3.05f) + NextRange(-0.28f, 0.28f);
-                var cWidth = heroWidth * NextRange(0.54f, 0.78f);
-                var cStep = NextRange(heroWidth * 0.64f, heroWidth * 1.26f);
+                var cAngle = companionBaseAngle + c * NextRange(1.75f, 2.85f) + NextRange(-0.34f, 0.34f);
+                var cWidth = heroWidth * NextRange(0.46f, 0.82f);
+                var cStep = NextRange(heroWidth * 0.58f, heroWidth * 1.28f);
                 var cx = heroPos.x + Mathf.Cos(cAngle) * cStep;
                 var cz = heroPos.z + Mathf.Sin(cAngle) * cStep;
                 if (!IsValidFloraPosition(cx, cz, cWidth * 0.48f))
                     continue;
                 var cy = SampleTerrainY(cx, cz);
-                var cHeight = cWidth * profile.ShrubHeightRatio * NextRange(0.88f, 1.14f);
+                var cHeight = cWidth * profile.ShrubHeightRatio * NextRange(0.80f, 1.22f);
                 AppendShrubGeometry(shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, new Vector3(cx, cy, cz), cWidth, cHeight, 4, 1, VaryFoliageColor(profile.ShrubTint));
-                AppendContactShadow(shadowVerts, shadowUvs, shadowTris, cx, cz, cWidth * 0.54f, cWidth * 0.54f, 0f, false, cHeight);
+                AppendContactShadow(shadowVerts, shadowUvs, shadowTris, cx, cz, cWidth * 0.58f, cWidth * 0.58f, 0f, false, cHeight);
             }
 
             if (NextFloat() < 0.58f)
@@ -1642,6 +1792,38 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             bxZ = awayX * wideR;
         }
 
+        if (!useExplicitYaw)
+        {
+            var rootR = radiusX * 0.78f;
+            var rootW = radiusZ * 0.78f;
+            var rx0 = worldX - rootR;
+            var rz0 = worldZ - rootW;
+            var rx1 = worldX + rootR;
+            var rz1 = worldZ - rootW;
+            var rx2 = worldX + rootR;
+            var rz2 = worldZ + rootW;
+            var rx3 = worldX - rootR;
+            var rz3 = worldZ + rootW;
+
+            var rootStart = verts.Count;
+            verts.Add(new Vector3(rx0, SampleTerrainY(rx0, rz0) + 0.035f, rz0));
+            verts.Add(new Vector3(rx1, SampleTerrainY(rx1, rz1) + 0.035f, rz1));
+            verts.Add(new Vector3(rx2, SampleTerrainY(rx2, rz2) + 0.035f, rz2));
+            verts.Add(new Vector3(rx3, SampleTerrainY(rx3, rz3) + 0.035f, rz3));
+
+            uvs.Add(new Vector2(0f, 0f));
+            uvs.Add(new Vector2(1f, 0f));
+            uvs.Add(new Vector2(1f, 1f));
+            uvs.Add(new Vector2(0f, 1f));
+
+            tris.Add(rootStart);
+            tris.Add(rootStart + 1);
+            tris.Add(rootStart + 2);
+            tris.Add(rootStart);
+            tris.Add(rootStart + 2);
+            tris.Add(rootStart + 3);
+        }
+
         var x0 = cx - axX - bxX;
         var z0 = cz - axZ - bxZ;
         var x1 = cx + axX - bxX;
@@ -1652,10 +1834,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var z3 = cz - axZ + bxZ;
 
         var start = verts.Count;
-        verts.Add(new Vector3(x0, SampleTerrainY(x0, z0) + 0.04f, z0));
-        verts.Add(new Vector3(x1, SampleTerrainY(x1, z1) + 0.04f, z1));
-        verts.Add(new Vector3(x2, SampleTerrainY(x2, z2) + 0.04f, z2));
-        verts.Add(new Vector3(x3, SampleTerrainY(x3, z3) + 0.04f, z3));
+        verts.Add(new Vector3(x0, SampleTerrainY(x0, z0) + 0.045f, z0));
+        verts.Add(new Vector3(x1, SampleTerrainY(x1, z1) + 0.045f, z1));
+        verts.Add(new Vector3(x2, SampleTerrainY(x2, z2) + 0.045f, z2));
+        verts.Add(new Vector3(x3, SampleTerrainY(x3, z3) + 0.045f, z3));
 
         uvs.Add(new Vector2(0f, 0f));
         uvs.Add(new Vector2(1f, 0f));
@@ -1674,8 +1856,8 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     {
         var groveNoise = ValueNoise(worldX * 0.032f + terrainPhaseA * 1.3f, worldZ * 0.032f - terrainPhaseB * 1.1f);
         var washSignal = 1f - Mathf.Abs(ValueNoise(worldX * 0.046f - terrainPhaseB, worldZ * 0.046f + terrainPhaseA) * 2f - 1f);
-        var outskirtAffinity = Mathf.SmoothStep(1f, 0f, Mathf.Abs(outward - 18f) / 22f) * 0.30f;
-        var foothillAffinity = Mathf.SmoothStep(1f, 0f, Mathf.Abs(outward - 56f) / 30f) * 0.28f;
+        var outskirtAffinity = (1f - SmoothRange(0f, 22f, Mathf.Abs(outward - 18f))) * 0.30f;
+        var foothillAffinity = (1f - SmoothRange(0f, 30f, Mathf.Abs(outward - 56f))) * 0.28f;
         return Mathf.Clamp01(groveNoise * 0.46f + washSignal * 0.34f + outskirtAffinity + foothillAffinity);
     }
 
@@ -1710,33 +1892,51 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         Color tint)
     {
         var baseYaw = NextRange(0f, 180f);
-        var topCol = (Color32)new Color(
-            Mathf.Clamp01(tint.r * 1.03f),
-            Mathf.Clamp01(tint.g * 1.03f),
-            Mathf.Clamp01(tint.b * 1.02f),
-            1f);
-        var rootCol = (Color32)new Color(tint.r * 0.46f, tint.g * 0.46f, tint.b * 0.48f, 1f);
         var halfW = width * 0.5f;
-        var baseY = worldPos.y - 0.14f;
-        var canopyCenter = new Vector3(worldPos.x, baseY + height * 0.34f, worldPos.z);
+        var baseY = worldPos.y - NextRange(0.20f, 0.24f);
+        var clusterLeanX = NextRange(-0.14f, 0.14f) * height;
+        var clusterLeanZ = NextRange(-0.14f, 0.14f) * height;
+        var canopyCenter = new Vector3(worldPos.x + clusterLeanX * 0.35f, baseY + height * 0.34f, worldPos.z + clusterLeanZ * 0.35f);
         var minNormalUp = height * 0.14f;
 
         for (var p = 0; p < planes; p++)
         {
-            var yaw = (baseYaw + p * (180f / planes) + NextRange(-11f, 11f)) * Mathf.Deg2Rad;
-            var planeHalfW = halfW * NextRange(0.90f, 1.08f);
-            var planeH = height * NextRange(0.90f, 1.08f);
+            var yaw = (baseYaw + p * (180f / planes) + NextRange(-16f, 16f)) * Mathf.Deg2Rad;
+            var planeHalfW = halfW * NextRange(0.78f, 1.16f);
+            var planeH = height * NextRange(0.78f, 1.16f);
+            var planeBaseY = baseY + NextRange(-0.04f, 0.02f);
+            var rootJitterX = NextRange(-0.08f, 0.08f) * width;
+            var rootJitterZ = NextRange(-0.08f, 0.08f) * width;
             var dx = Mathf.Cos(yaw) * planeHalfW;
             var dz = Mathf.Sin(yaw) * planeHalfW;
             var outX = Mathf.Sin(yaw);
             var outZ = -Mathf.Cos(yaw);
-            var tilt = planeH * NextRange(0.10f, 0.24f) * (p % 2 == 0 ? 1f : -1f);
+            var tilt = planeH * NextRange(0.12f, 0.30f) * (p % 2 == 0 ? 1f : -1f);
+            var leftH = planeH * NextRange(0.92f, 1.06f);
+            var rightH = planeH * NextRange(0.92f, 1.06f);
             var flipU = (p & 1) == 1;
 
-            var v0 = new Vector3(worldPos.x - dx, baseY, worldPos.z - dz);
-            var v1 = new Vector3(worldPos.x + dx, baseY, worldPos.z + dz);
-            var v2 = new Vector3(worldPos.x + dx + outX * tilt, baseY + planeH, worldPos.z + dz + outZ * tilt);
-            var v3 = new Vector3(worldPos.x - dx + outX * tilt, baseY + planeH, worldPos.z - dz + outZ * tilt);
+            var cardShade = NextRange(0.86f, 1.05f);
+            var topCol = (Color32)new Color(
+                Mathf.Clamp01(tint.r * 1.02f * cardShade),
+                Mathf.Clamp01(tint.g * 1.02f * cardShade),
+                Mathf.Clamp01(tint.b * 1.00f * cardShade),
+                1f);
+            var rootCol = (Color32)new Color(
+                Mathf.Clamp01(tint.r * 0.30f * cardShade),
+                Mathf.Clamp01(tint.g * 0.29f * cardShade),
+                Mathf.Clamp01(tint.b * 0.28f * cardShade),
+                1f);
+
+            var cx = worldPos.x + rootJitterX;
+            var cz = worldPos.z + rootJitterZ;
+            var topShiftX = outX * tilt + clusterLeanX;
+            var topShiftZ = outZ * tilt + clusterLeanZ;
+
+            var v0 = new Vector3(cx - dx, planeBaseY, cz - dz);
+            var v1 = new Vector3(cx + dx, planeBaseY, cz + dz);
+            var v2 = new Vector3(cx + dx + topShiftX, planeBaseY + rightH, cz + dz + topShiftZ);
+            var v3 = new Vector3(cx - dx + topShiftX, planeBaseY + leftH, cz - dz + topShiftZ);
 
             var start = verts.Count;
             verts.Add(v0);
@@ -1769,29 +1969,35 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
         for (var cIdx = 0; cIdx < crownCards; cIdx++)
         {
-            var capYaw = (baseYaw + 32f + cIdx * 92f + NextRange(-18f, 18f)) * Mathf.Deg2Rad;
-            var capRadius = halfW * (cIdx == 0 ? 0.80f : 0.68f);
+            var capYaw = (baseYaw + 28f + cIdx * 88f + NextRange(-24f, 24f)) * Mathf.Deg2Rad;
+            var capRadius = halfW * (cIdx == 0 ? NextRange(0.70f, 0.86f) : NextRange(0.56f, 0.74f));
             var cosY = Mathf.Cos(capYaw) * capRadius;
             var sinY = Mathf.Sin(capYaw) * capRadius;
-            var capY = baseY + height * (cIdx == 0 ? 0.56f : 0.68f);
-            var pitch = height * NextRange(0.14f, 0.24f);
+            var capY = baseY + height * (cIdx == 0 ? NextRange(0.50f, 0.60f) : NextRange(0.62f, 0.74f));
+            var pitch = height * NextRange(0.14f, 0.28f);
+            var roll = height * NextRange(-0.08f, 0.08f);
+            var capOffX = clusterLeanX * 0.55f + NextRange(-0.10f, 0.10f) * width;
+            var capOffZ = clusterLeanZ * 0.55f + NextRange(-0.10f, 0.10f) * width;
             var flipU = (cIdx & 1) == 1;
 
+            var crownShade = NextRange(0.88f, 1.04f);
             var crownLowCol = (Color32)new Color(
-                Mathf.Clamp01(tint.r * 0.90f),
-                Mathf.Clamp01(tint.g * 0.90f),
-                Mathf.Clamp01(tint.b * 0.90f),
+                Mathf.Clamp01(tint.r * 0.78f * crownShade),
+                Mathf.Clamp01(tint.g * 0.78f * crownShade),
+                Mathf.Clamp01(tint.b * 0.76f * crownShade),
                 1f);
             var crownHighCol = (Color32)new Color(
-                Mathf.Clamp01(tint.r * 1.08f),
-                Mathf.Clamp01(tint.g * 1.08f),
-                Mathf.Clamp01(tint.b * 1.05f),
+                Mathf.Clamp01(tint.r * 1.04f * crownShade),
+                Mathf.Clamp01(tint.g * 1.04f * crownShade),
+                Mathf.Clamp01(tint.b * 1.02f * crownShade),
                 1f);
 
-            var v0 = new Vector3(worldPos.x - cosY + sinY, capY - pitch, worldPos.z - sinY - cosY);
-            var v1 = new Vector3(worldPos.x + cosY + sinY, capY - pitch * 0.85f, worldPos.z + sinY - cosY);
-            var v2 = new Vector3(worldPos.x + cosY - sinY, capY + pitch, worldPos.z + sinY + cosY);
-            var v3 = new Vector3(worldPos.x - cosY - sinY, capY + pitch * 0.90f, worldPos.z - sinY + cosY);
+            var cx = worldPos.x + capOffX;
+            var cz = worldPos.z + capOffZ;
+            var v0 = new Vector3(cx - cosY + sinY, capY - pitch - roll, cz - sinY - cosY);
+            var v1 = new Vector3(cx + cosY + sinY, capY - pitch * 0.82f + roll, cz + sinY - cosY);
+            var v2 = new Vector3(cx + cosY - sinY, capY + pitch + roll * 0.7f, cz + sinY + cosY);
+            var v3 = new Vector3(cx - cosY - sinY, capY + pitch * 0.88f - roll * 0.7f, cz - sinY + cosY);
 
             var start = verts.Count;
             verts.Add(v0);
@@ -1838,25 +2044,25 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     {
         var baseYaw = NextRange(0f, 180f);
         var topCol = (Color32)new Color(
-            Mathf.Clamp01(tint.r * 1.05f),
-            Mathf.Clamp01(tint.g * 1.05f),
-            Mathf.Clamp01(tint.b * 1.02f),
+            Mathf.Clamp01(tint.r * 1.03f),
+            Mathf.Clamp01(tint.g * 1.03f),
+            Mathf.Clamp01(tint.b * 1.00f),
             1f);
-        var rootCol = (Color32)new Color(tint.r * 0.50f, tint.g * 0.50f, tint.b * 0.50f, 1f);
+        var rootCol = (Color32)new Color(tint.r * 0.34f, tint.g * 0.33f, tint.b * 0.30f, 1f);
         var halfW = width * 0.5f;
-        var baseY = worldPos.y - 0.09f;
+        var baseY = worldPos.y - NextRange(0.15f, 0.19f);
         var tuftCenter = new Vector3(worldPos.x, baseY - height * 0.15f, worldPos.z);
 
         for (var p = 0; p < 3; p++)
         {
-            var yaw = (baseYaw + p * 60f + NextRange(-12f, 12f)) * Mathf.Deg2Rad;
-            var planeHalfW = halfW * NextRange(0.88f, 1.12f);
-            var planeH = height * NextRange(0.86f, 1.12f);
+            var yaw = (baseYaw + p * 60f + NextRange(-15f, 15f)) * Mathf.Deg2Rad;
+            var planeHalfW = halfW * NextRange(0.84f, 1.16f);
+            var planeH = height * NextRange(0.82f, 1.16f);
             var dx = Mathf.Cos(yaw) * planeHalfW;
             var dz = Mathf.Sin(yaw) * planeHalfW;
             var outX = Mathf.Sin(yaw);
             var outZ = -Mathf.Cos(yaw);
-            var splay = planeH * NextRange(0.18f, 0.34f) * (p % 2 == 0 ? 1f : -1f);
+            var splay = planeH * NextRange(0.18f, 0.36f) * (p % 2 == 0 ? 1f : -1f);
             var topShiftX = outX * splay + leanX * planeH;
             var topShiftZ = outZ * splay + leanZ * planeH;
             var flipU = (p & 1) == 1;
@@ -1926,14 +2132,16 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         }
 
         var innerY = SampleInnerTerrainHeight(worldX, worldZ, extra, angle);
-        if (extra <= 46f)
+        var outerStartExtra = OuterExtraDistances[0];
+        var outerBlendExtra = OuterExtraDistances[1];
+        if (extra <= outerStartExtra)
             return innerY;
 
         var outerY = SampleOuterRidgeHeight(worldX, worldZ, extra, angle);
-        if (extra < 60f)
+        if (extra < outerBlendExtra)
         {
-            var outerStart = SampleInnerTerrainHeight(worldX, worldZ, 46f, angle) - 1.1f;
-            var blendT = (extra - 46f) / 14f;
+            var outerStart = SampleInnerTerrainHeight(worldX, worldZ, outerStartExtra, angle) - 1.1f;
+            var blendT = (extra - outerStartExtra) / (outerBlendExtra - outerStartExtra);
             var blendedOuter = Mathf.Lerp(outerStart, outerY, blendT);
             return Mathf.Max(innerY, blendedOuter);
         }
@@ -2233,7 +2441,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 if (ny < 0.04f)
                     alpha *= ny / 0.04f;
 
-                var sunTip = Mathf.SmoothStep(0.30f, 0.95f, leafDepth) * 0.24f;
+                var sunTip = SmoothRange(0.30f, 0.95f, leafDepth) * 0.24f;
                 var microShade = 0.68f + nFine * 0.26f + nMicro * 0.22f;
                 var shade = Mathf.Lerp(0.42f, 1.02f, ny) * microShade + sunTip;
 
@@ -2310,7 +2518,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
                 var grain = ValueNoise(px * 0.25f + 4.1f, py * 0.25f - 2.8f);
                 var rib = Mathf.Lerp(0.76f, 1.12f, 1f - bestEdge);
-                var tipDry = Mathf.SmoothStep(0.78f, 1.0f, bestT);
+                var tipDry = SmoothRange(0.78f, 1.0f, bestT);
                 var shade = Mathf.Lerp(0.48f, 1.04f, bestT) * rib * (0.86f + grain * 0.22f);
 
                 var r = shade * Mathf.Lerp(0.76f, 1.04f, tipDry);
@@ -2428,8 +2636,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 var dist = Mathf.Sqrt(nx * nx + ny * ny);
                 var radial = Mathf.Clamp01(1f - dist);
                 var soft = radial * radial * (3f - 2f * radial);
-                var dapple = 0.88f + 0.12f * ValueNoise(x * 0.22f + 4.7f, y * 0.22f - 3.1f);
-                var alpha = Mathf.Clamp01(Mathf.Pow(soft, 1.35f) * dapple);
+                var dapple = 0.80f + 0.20f * ValueNoise(x * 0.24f + 4.7f, y * 0.24f - 3.1f);
+                var outerShadow = Mathf.Pow(soft, 1.15f) * dapple * 0.78f;
+                var rootCore = Mathf.Pow(soft, 2.55f) * 0.50f;
+                var alpha = Mathf.Clamp01(outerShadow + rootCore);
                 pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
             }
         }
@@ -2619,13 +2829,18 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0xFF, 0xE2, 0x98),
                     new Vector3(-0.24f, 0.088f, 0.967f),
                     0.9991f, 44f, 0.80f, 0.0f,
+                    0.0f, 0.0f, 0.0f, 0.0f,
                     Hex(0xB4, 0x64, 0x44),
                     Hex(0xFF, 0xD6, 0xA8), 1.42f, new Vector3(38f, -24f, 0f),
                     Hex(0x7C, 0x66, 0x6A),
                     new Color(1.06f, 0.88f, 0.74f, 1f),
                     new Color(1.02f, 0.94f, 0.86f, 1f),
-                    Hex(0xD8, 0x8C, 0x5C), 0.06f, 0.34f,
-                    0.62f, new Color(0.10f, 0.05f, 0.06f, 0.42f), 1.28f);
+                    Hex(0xD8, 0x8C, 0x5C), 0.06f, 0.36f,
+                    Hex(0xC2, 0x70, 0x4C), 0.46f,
+                    Color.black, 0.0f,
+                    1.0f, 1.15f,
+                    Hex(0xFF, 0xA8, 0x54), 0.48f,
+                    0.62f, new Color(0.10f, 0.05f, 0.06f, 0.52f), 1.28f);
             case TimeOfDay.Noon:
                 return new TimeOfDayConfig(
                     Hex(0xE6, 0xDF, 0xCA),
@@ -2637,31 +2852,64 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0xFF, 0xFA, 0xE4),
                     new Vector3(0.24f, 0.145f, 0.960f),
                     0.9993f, 64f, 0.62f, 0.0f,
+                    0.0f, 0.0f, 0.0f, 0.0f,
                     Hex(0xCE, 0xC6, 0xB2),
                     Hex(0xFF, 0xF8, 0xEA), 1.56f, new Vector3(58f, 24f, 0f),
                     Hex(0x98, 0xA4, 0xB2),
                     new Color(1.08f, 1.04f, 0.96f, 1f),
                     new Color(1.00f, 1.00f, 0.97f, 1f),
-                    Hex(0xDE, 0xD0, 0xB2), 0.05f, 0.18f,
-                    0.38f, new Color(0.06f, 0.05f, 0.04f, 0.44f), 1.06f);
-            case TimeOfDay.Night:
+                    Hex(0xDE, 0xD0, 0xB2), 0.05f, 0.20f,
+                    Hex(0xCE, 0xC8, 0xB8), 0.36f,
+                    Color.black, 0.0f,
+                    1.0f, 1.15f,
+                    Hex(0xFF, 0xFA, 0xE6), 0.28f,
+                    0.38f, new Color(0.06f, 0.05f, 0.04f, 0.54f), 1.06f);
+            case TimeOfDay.MoonlitNight:
                 return new TimeOfDayConfig(
-                    Hex(0x26, 0x3D, 0x64),
-                    Hex(0x0B, 0x16, 0x32),
-                    Hex(0x03, 0x06, 0x10),
-                    Hex(0x0A, 0x10, 0x1E),
-                    Hex(0x14, 0x20, 0x3A),
-                    Hex(0x6C, 0x8C, 0xBE),
-                    Hex(0xEE, 0xF5, 0xFF),
-                    new Vector3(0.26f, 0.115f, 0.959f),
-                    0.9992f, 70f, 0.45f, 1.0f,
-                    Hex(0x1E, 0x2F, 0x4C),
-                    Hex(0xA6, 0xC4, 0xFA), 1.18f, new Vector3(40f, 28f, 0f),
-                    Hex(0x52, 0x62, 0x80),
-                    new Color(0.56f, 0.66f, 0.86f, 1f),
-                    new Color(0.76f, 0.84f, 0.98f, 1f),
-                    Hex(0x46, 0x5C, 0x82), 0.04f, 0.28f,
-                    0.34f, new Color(0.02f, 0.03f, 0.06f, 0.34f), 1.18f);
+                    Hex(0x32, 0x52, 0x82),
+                    Hex(0x0E, 0x1E, 0x42),
+                    Hex(0x04, 0x09, 0x1A),
+                    Hex(0x0B, 0x13, 0x24),
+                    Hex(0x18, 0x28, 0x48),
+                    Hex(0x9A, 0xC2, 0xF8),
+                    Hex(0xF4, 0xF8, 0xFF),
+                    new Vector3(0.24f, 0.125f, 0.962f),
+                    0.99905f, 54f, 0.72f, 0.95f,
+                    1.0f, 0.92f, 1.0f, 0.60f,
+                    Hex(0x24, 0x3A, 0x5E),
+                    Hex(0xB8, 0xD2, 0xFF), 1.24f, new Vector3(42f, 28f, 0f),
+                    Hex(0x4E, 0x60, 0x82),
+                    new Color(0.60f, 0.72f, 0.92f, 1f),
+                    new Color(0.78f, 0.86f, 1.00f, 1f),
+                    Hex(0x52, 0x6E, 0x9C), 0.045f, 0.62f,
+                    Hex(0x28, 0x40, 0x68), 0.48f,
+                    Hex(0x98, 0xC4, 0xFF), 0.62f,
+                    0.90f, 1.10f,
+                    Hex(0xA8, 0xCE, 0xFF), 0.68f,
+                    0.38f, new Color(0.02f, 0.04f, 0.09f, 0.48f), 1.22f);
+            case TimeOfDay.StarlitNight:
+                return new TimeOfDayConfig(
+                    Hex(0x14, 0x20, 0x3C),
+                    Hex(0x06, 0x0B, 0x1D),
+                    Hex(0x02, 0x03, 0x0A),
+                    Hex(0x04, 0x07, 0x12),
+                    Hex(0x0A, 0x10, 0x20),
+                    Hex(0x38, 0x50, 0x7A),
+                    Hex(0x88, 0xA4, 0xD8),
+                    new Vector3(-0.22f, 0.14f, 0.965f),
+                    0.9992f, 70f, 0.26f, 1.0f,
+                    0.0f, 0.0f, 1.75f, 1.85f,
+                    Hex(0x10, 0x1A, 0x30),
+                    Hex(0x9E, 0xB8, 0xEC), 1.12f, new Vector3(48f, -22f, 0f),
+                    Hex(0x46, 0x54, 0x72),
+                    new Color(0.42f, 0.50f, 0.68f, 1f),
+                    new Color(0.66f, 0.74f, 0.88f, 1f),
+                    Hex(0x28, 0x38, 0x58), 0.025f, 0.18f,
+                    Hex(0x12, 0x1E, 0x38), 0.36f,
+                    Hex(0x46, 0x62, 0x98), 0.0f,
+                    0.56f, 0.72f,
+                    Hex(0x5A, 0x78, 0xAC), 0.22f,
+                    0.20f, new Color(0.01f, 0.02f, 0.05f, 0.44f), 1.08f);
             default:
                 return new TimeOfDayConfig(
                     Hex(0xFF, 0xBA, 0x70),
@@ -2673,14 +2921,28 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0xFF, 0xEC, 0xB8),
                     new Vector3(0.30f, 0.085f, 0.950f),
                     0.9991f, 48f, 0.76f, 0.0f,
+                    0.0f, 0.0f, 0.0f, 0.0f,
                     Hex(0xC8, 0x92, 0x78),
                     Hex(0xFF, 0xE2, 0xC2), 1.40f, new Vector3(34f, 34f, 0f),
                     Hex(0x76, 0x76, 0x8E),
                     new Color(1.04f, 0.94f, 0.84f, 1f),
                     new Color(1.01f, 0.96f, 0.90f, 1f),
-                    Hex(0xE2, 0xB4, 0x96), 0.06f, 0.32f,
-                    0.56f, new Color(0.08f, 0.06f, 0.09f, 0.40f), 1.24f);
+                    Hex(0xE2, 0xB4, 0x96), 0.06f, 0.34f,
+                    Hex(0xD2, 0x9B, 0x80), 0.44f,
+                    Color.black, 0.0f,
+                    1.0f, 1.15f,
+                    Hex(0xFF, 0xD2, 0x9A), 0.44f,
+                    0.56f, new Color(0.08f, 0.06f, 0.09f, 0.50f), 1.24f);
         }
+    }
+
+    private static float SmoothRange(float edge0, float edge1, float x)
+    {
+        var span = edge1 - edge0;
+        if (Mathf.Abs(span) < 1e-6f)
+            return x >= edge1 ? 1f : 0f;
+        var t = Mathf.Clamp01((x - edge0) / span);
+        return t * t * (3f - 2f * t);
     }
 
     private static Color Hex(byte r, byte g, byte b)
