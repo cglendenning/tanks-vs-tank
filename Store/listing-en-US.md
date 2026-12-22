@@ -12,10 +12,10 @@ against the build before every submission. Lines marked (iOS) appear only on the
 - **App Store promotional text (170):** Become unstoppable. Install and you're in battle within seconds, with your first win under a minute away. No ads, no sign-up. Every win upgrades your tank for good.
 - **App Store keywords (100):** offline,games,wifi,tanks,shooter,army,war,military,combat,arcade,action,armor,blast,battles,tactical
 
-## What's new (2.0.4)
+## What's new (2.0.5)
 
-- **App Store What's New:** Tread Shred 2.0.4 introduces a sweeping new Horizon desert battlefield camera with sculpted arid hills, desert shrubs, and dynamic Sunrise, Noon, Sunset, and starry moonlit Night skies across missions. Switch freely between Horizon, Angled, and Classic camera views in Settings, leave realistic caterpillar tread prints behind player and enemy tanks, and enjoy faster, smoother 60 FPS combat with unified projectile pooling and zero-hitch prewarming.
-- **Google Play release notes:** New Horizon desert camera with arid hills, desert flora, and Sunrise/Noon/Sunset/Night skies, Settings camera view switcher (Horizon, Angled, Classic), realistic tank tread prints, and smoother 60 FPS combat.
+- **App Store What's New:** Tread Shred 2.0.5 elevates the battlefield across all 8 climates with photorealistic wind-swaying shrubs and living grass patches, 8 photogrammetry terrains (from cracked Mojave earth and wind-rippled golden dunes to alpine slate and volcanic ash), visible animated 3D caterpillar treads and road wheels on every tank, fading dirt tread tracks and soil kick-up puffs as tanks maneuver, and realistic incandescent shell tracers.
+- **Google Play release notes:** Photorealistic climate-specific flora and living grass, 8 photogrammetry terrains, visible animated 3D tank treads and road wheels, fading dirt tread tracks with soil kick-up, and realistic incandescent shell tracers.
 
 ## Description
 

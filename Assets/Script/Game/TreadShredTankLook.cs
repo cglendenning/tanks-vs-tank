@@ -47,7 +47,7 @@ public static class TreadShredTankLook
         for (var i = 0; i < renderers.Length; i++)
         {
             var renderer = renderers[i];
-            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy || renderer.name == ShadowName)
+            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy || renderer.name == ShadowName || TreadShredTankTracks.IsTrackPart(renderer))
                 continue;
             var filter = renderer.GetComponent<MeshFilter>();
             var mesh = filter != null ? filter.sharedMesh : null;

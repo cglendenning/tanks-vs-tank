@@ -30,6 +30,14 @@ public static class TreadShredTankTracks
         wheelHardwareMaterial = null;
     }
 
+    public static bool IsTrackPart(Renderer renderer)
+    {
+        if (renderer == null)
+            return false;
+        var n = renderer.name;
+        return n == LeftBeltName || n == RightBeltName || n == WheelsName;
+    }
+
     public static void Attach(GameObject tank, List<MeshRenderer> parts, int tankLayer)
     {
         if (tank == null || parts == null || parts.Count == 0)

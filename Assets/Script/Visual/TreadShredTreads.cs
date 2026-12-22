@@ -11,37 +11,45 @@ public sealed class TreadShredTreads : MonoBehaviour
     private const string TreadShaderResource = "Shaders/TreadShredTreadTrack";
     private const string DecalShaderName = "TreadShred/Decal";
     private const string DecalShaderResource = "Shaders/TreadShredDecal";
-    private const string KickupShaderName = "TreadShred/TracerSmoke";
-    private const string KickupShaderResource = "Shaders/TreadShredTracerSmoke";
-    private const int MaxPairs = 360;
-    private const int MaxQuads = MaxPairs * 2;
-    private const int MaxKickupPuffs = 64;
-    private const float StampDistance = 0.56f;
+    private const int MaxPairs = 160;
+    private const int MaxKickupPuffs = 40;
+    private const float StampDistance = 0.44f;
     private const float StampDistanceSq = StampDistance * StampDistance;
     private const float TeleportResetSq = 12f;
-    private const float TrackHalfGauge = 0.76f;
-    private const float TrackHalfWidth = 0.25f;
-    private const float TrackHalfLength = 0.37f;
-    private const float TrackElevation = 0.036f;
-    private const float TrackLifetime = 22f;
-    private const float FadeStartFraction = 0.52f;
-    private const float RescanInterval = 0.5f;
+    private const float TrackHalfGauge = 0.70f;
+    private const float TrackWidth = 0.58f;
+    private const float TrackLength = 0.76f;
+    private const float TrackElevation = 0.045f;
+    private const float TrackLifetime = 11f;
+    private const float FadeStartFraction = 0.36f;
+    private const float RescanInterval = 0.25f;
+
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
 
     private static bool hooked;
     private static bool quitHookRegistered;
     private static TreadShredTreads activeInstance;
-    private static Texture2D cachedTreadTex;
     private static Texture2D cachedDustTex;
 
     private struct StampSlot
     {
+        public GameObject LeftObj;
+        public GameObject RightObj;
+        public Transform LeftTransform;
+        public Transform RightTransform;
+        public MeshRenderer LeftRenderer;
+        public MeshRenderer RightRenderer;
         public float SpawnTime;
-        public byte BaseAlpha;
+        public float BaseAlpha;
+        public float LastAlpha;
         public bool Active;
     }
 
     private struct DirtPuff
     {
+        public GameObject Obj;
+        public Transform Transform;
+        public MeshRenderer Renderer;
         public Vector3 Position;
         public Vector3 Velocity;
         public float Age;
@@ -64,22 +72,13 @@ public sealed class TreadShredTreads : MonoBehaviour
     private readonly List<TrackedTank> trackedTanks = new List<TrackedTank>(24);
     private readonly Dictionary<int, TrackedTank> tankById = new Dictionary<int, TrackedTank>(24);
 
-    private Mesh treadMesh;
+    private Texture2D treadTex;
     private Material treadMaterial;
-    private Vector3[] vertices;
-    private Vector2[] uvs;
-    private Color32[] colors;
-    private int[] triangles;
+    private MaterialPropertyBlock propertyBlock;
     private StampSlot[] slots;
     private int writeIndex;
     private int activeCount;
 
-    private Mesh puffMesh;
-    private Material puffMaterial;
-    private Vector3[] puffVerts;
-    private Vector2[] puffUvs;
-    private Color32[] puffColors;
-    private int[] puffTris;
     private DirtPuff[] puffs;
     private int puffWriteIndex;
     private int activePuffCount;
@@ -88,9 +87,7 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private float floorY;
     private float nextScanTime;
-    private bool geometryDirty;
-    private bool colorsDirty;
-    private byte defaultAlpha = 188;
+    private float defaultAlpha = 0.90f;
     private Camera cachedCamera;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -101,7 +98,6 @@ public sealed class TreadShredTreads : MonoBehaviour
         hooked = false;
         quitHookRegistered = false;
         activeInstance = null;
-        cachedTreadTex = null;
         cachedDustTex = null;
     }
 
@@ -115,11 +111,6 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private static void DisposeSharedAssets()
     {
-        if (cachedTreadTex != null)
-        {
-            DestroyImmediate(cachedTreadTex);
-            cachedTreadTex = null;
-        }
         if (cachedDustTex != null)
         {
             DestroyImmediate(cachedDustTex);
@@ -170,20 +161,25 @@ public sealed class TreadShredTreads : MonoBehaviour
     {
         activeInstance = this;
         RegisterQuitHook();
-        if (cachedTreadTex == null)
-            cachedTreadTex = BuildTreadPatternTexture();
         if (cachedDustTex == null)
             cachedDustTex = BuildDirtDustTexture();
 
+        propertyBlock = new MaterialPropertyBlock();
         var ground = GroundRules.GroundFor(mission);
         var isNight = (mission - 1) % 4 == 2;
-        defaultAlpha = (byte)(isNight ? 136 : 196);
+        defaultAlpha = isNight ? 0.78f : 0.90f;
         dustTint = DustColorForGround(ground, isNight);
         rngState = (uint)(mission * 4099 + ground * 7919 + 1337);
 
         floorY = ResolveFloorY();
-        AllocateTreadMesh(ground, isNight);
-        AllocatePuffMesh();
+        AllocateTreadPool(ground, isNight);
+        AllocatePuffPool();
+        ScanTanks();
+    }
+
+    private void Start()
+    {
+        floorY = ResolveFloorY();
         ScanTanks();
     }
 
@@ -193,31 +189,66 @@ public sealed class TreadShredTreads : MonoBehaviour
         switch (ground)
         {
             case 1:
-                c = new Color(0.16f, 0.11f, 0.06f, 1f);
+                c = new Color(0.05f, 0.032f, 0.018f, 1f);
                 break;
             case 2:
-                c = new Color(0.13f, 0.10f, 0.06f, 1f);
+                c = new Color(0.04f, 0.03f, 0.018f, 1f);
                 break;
             case 3:
-                c = new Color(0.19f, 0.08f, 0.05f, 1f);
+                c = new Color(0.06f, 0.022f, 0.014f, 1f);
                 break;
             case 4:
-                c = new Color(0.13f, 0.10f, 0.08f, 1f);
+                c = new Color(0.04f, 0.034f, 0.026f, 1f);
                 break;
             case 5:
-                c = new Color(0.18f, 0.08f, 0.05f, 1f);
+                c = new Color(0.06f, 0.022f, 0.014f, 1f);
                 break;
             case 6:
-                c = new Color(0.18f, 0.13f, 0.07f, 1f);
+                c = new Color(0.055f, 0.038f, 0.018f, 1f);
                 break;
             case 7:
-                c = new Color(0.10f, 0.11f, 0.13f, 1f);
+                c = new Color(0.035f, 0.042f, 0.055f, 1f);
                 break;
             default:
-                c = new Color(0.06f, 0.05f, 0.05f, 1f);
+                c = new Color(0.02f, 0.018f, 0.018f, 1f);
                 break;
         }
-        return isNight ? c * 0.72f : c;
+        return isNight ? new Color(c.r * 0.7f, c.g * 0.75f, c.b * 0.9f, 1f) : c;
+    }
+
+    private static Color BermColorForGround(int ground, bool isNight)
+    {
+        Color c;
+        switch (ground)
+        {
+            case 1:
+                c = new Color(0.54f, 0.41f, 0.25f, 1f);
+                break;
+            case 2:
+                c = new Color(0.46f, 0.38f, 0.25f, 1f);
+                break;
+            case 3:
+                c = new Color(0.54f, 0.30f, 0.20f, 1f);
+                break;
+            case 4:
+                c = new Color(0.46f, 0.39f, 0.31f, 1f);
+                break;
+            case 5:
+                c = new Color(0.54f, 0.31f, 0.21f, 1f);
+                break;
+            case 6:
+                c = new Color(0.62f, 0.50f, 0.32f, 1f);
+                break;
+            case 7:
+                c = new Color(0.46f, 0.50f, 0.58f, 1f);
+                break;
+            default:
+                c = new Color(0.36f, 0.31f, 0.28f, 1f);
+                break;
+        }
+        if (isNight)
+            c = new Color(c.r * 0.52f, c.g * 0.58f, c.b * 0.74f, 1f);
+        return c;
     }
 
     private static Color DustColorForGround(int ground, bool isNight)
@@ -226,32 +257,32 @@ public sealed class TreadShredTreads : MonoBehaviour
         switch (ground)
         {
             case 1:
-                c = new Color(0.68f, 0.54f, 0.36f, 1f);
+                c = new Color(0.72f, 0.58f, 0.39f, 1f);
                 break;
             case 2:
-                c = new Color(0.56f, 0.48f, 0.34f, 1f);
+                c = new Color(0.60f, 0.51f, 0.36f, 1f);
                 break;
             case 3:
-                c = new Color(0.68f, 0.40f, 0.28f, 1f);
+                c = new Color(0.72f, 0.43f, 0.30f, 1f);
                 break;
             case 4:
-                c = new Color(0.56f, 0.48f, 0.40f, 1f);
+                c = new Color(0.60f, 0.52f, 0.43f, 1f);
                 break;
             case 5:
-                c = new Color(0.66f, 0.40f, 0.28f, 1f);
+                c = new Color(0.70f, 0.43f, 0.30f, 1f);
                 break;
             case 6:
-                c = new Color(0.74f, 0.62f, 0.42f, 1f);
+                c = new Color(0.78f, 0.66f, 0.45f, 1f);
                 break;
             case 7:
-                c = new Color(0.54f, 0.56f, 0.60f, 1f);
+                c = new Color(0.58f, 0.62f, 0.68f, 1f);
                 break;
             default:
-                c = new Color(0.38f, 0.34f, 0.32f, 1f);
+                c = new Color(0.42f, 0.38f, 0.36f, 1f);
                 break;
         }
         if (isNight)
-            c = new Color(c.r * 0.48f, c.g * 0.54f, c.b * 0.68f, 1f);
+            c = new Color(c.r * 0.50f, c.g * 0.56f, c.b * 0.70f, 1f);
         return c;
     }
 
@@ -267,107 +298,74 @@ public sealed class TreadShredTreads : MonoBehaviour
         return 0f;
     }
 
-    private void AllocateTreadMesh(int ground, bool isNight)
+    private void AllocateTreadPool(int ground, bool isNight)
     {
-        vertices = new Vector3[MaxQuads * 4];
-        uvs = new Vector2[MaxQuads * 4];
-        colors = new Color32[MaxQuads * 4];
-        triangles = new int[MaxQuads * 6];
-        slots = new StampSlot[MaxPairs];
-
-        for (var q = 0; q < MaxQuads; q++)
-        {
-            var vi = q * 4;
-            var ti = q * 6;
-            uvs[vi] = new Vector2(0f, 0f);
-            uvs[vi + 1] = new Vector2(1f, 0f);
-            uvs[vi + 2] = new Vector2(1f, 1f);
-            uvs[vi + 3] = new Vector2(0f, 1f);
-            triangles[ti] = vi;
-            triangles[ti + 1] = vi + 2;
-            triangles[ti + 2] = vi + 1;
-            triangles[ti + 3] = vi;
-            triangles[ti + 4] = vi + 3;
-            triangles[ti + 5] = vi + 2;
-        }
-
-        treadMesh = new Mesh { name = "TreadShredTreadsMesh" };
-        treadMesh.MarkDynamic();
-        treadMesh.vertices = vertices;
-        treadMesh.uv = uvs;
-        treadMesh.colors32 = colors;
-        treadMesh.triangles = triangles;
-        treadMesh.bounds = new Bounds(Vector3.zero, new Vector3(180f, 10f, 180f));
+        var rutColor = RutColorForGround(ground, isNight);
+        var bermColor = BermColorForGround(ground, isNight);
+        treadTex = BuildTreadPatternTexture(rutColor, bermColor);
 
         var shader = TreadShredShaders.Load(TreadShaderName, TreadShaderResource, DecalShaderName)
             ?? Resources.Load<Shader>(DecalShaderResource);
         treadMaterial = new Material(shader)
         {
             name = "TreadShredTreadsMat",
-            mainTexture = cachedTreadTex,
-            color = RutColorForGround(ground, isNight)
+            mainTexture = treadTex,
+            color = Color.white,
+            enableInstancing = true
         };
 
-        gameObject.AddComponent<MeshFilter>().sharedMesh = treadMesh;
-        var rend = gameObject.AddComponent<MeshRenderer>();
-        rend.sharedMaterial = treadMaterial;
-        rend.shadowCastingMode = ShadowCastingMode.Off;
-        rend.receiveShadows = false;
-        rend.lightProbeUsage = LightProbeUsage.Off;
-        rend.reflectionProbeUsage = ReflectionProbeUsage.Off;
-        rend.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+        var quadMesh = TreadShredPrimitives.UnitQuad();
+        slots = new StampSlot[MaxPairs];
+        for (var i = 0; i < MaxPairs; i++)
+        {
+            var left = CreatePooledQuad("TreadStampL", quadMesh, treadMaterial, out var leftRenderer);
+            var right = CreatePooledQuad("TreadStampR", quadMesh, treadMaterial, out var rightRenderer);
+            slots[i] = new StampSlot
+            {
+                LeftObj = left,
+                RightObj = right,
+                LeftTransform = left.transform,
+                RightTransform = right.transform,
+                LeftRenderer = leftRenderer,
+                RightRenderer = rightRenderer
+            };
+        }
     }
 
-    private void AllocatePuffMesh()
+    private void AllocatePuffPool()
     {
-        puffVerts = new Vector3[MaxKickupPuffs * 4];
-        puffUvs = new Vector2[MaxKickupPuffs * 4];
-        puffColors = new Color32[MaxKickupPuffs * 4];
-        puffTris = new int[MaxKickupPuffs * 6];
+        var puffMat = TreadShredDecal.SharedMaterial(cachedDustTex, "Tread Shred Dirt Puff");
+        var quadMesh = TreadShredPrimitives.UnitQuad();
         puffs = new DirtPuff[MaxKickupPuffs];
+        if (puffMat == null)
+            return;
 
         for (var i = 0; i < MaxKickupPuffs; i++)
         {
-            var vi = i * 4;
-            var ti = i * 6;
-            puffUvs[vi] = new Vector2(0f, 0f);
-            puffUvs[vi + 1] = new Vector2(1f, 0f);
-            puffUvs[vi + 2] = new Vector2(1f, 1f);
-            puffUvs[vi + 3] = new Vector2(0f, 1f);
-            puffTris[ti] = vi;
-            puffTris[ti + 1] = vi + 1;
-            puffTris[ti + 2] = vi + 2;
-            puffTris[ti + 3] = vi;
-            puffTris[ti + 4] = vi + 2;
-            puffTris[ti + 5] = vi + 3;
+            var obj = CreatePooledQuad("TreadDirtPuff", quadMesh, puffMat, out var renderer);
+            puffs[i] = new DirtPuff
+            {
+                Obj = obj,
+                Transform = obj.transform,
+                Renderer = renderer
+            };
         }
+    }
 
-        puffMesh = new Mesh { name = "TreadShredDirtKickupMesh" };
-        puffMesh.MarkDynamic();
-        puffMesh.vertices = puffVerts;
-        puffMesh.uv = puffUvs;
-        puffMesh.colors32 = puffColors;
-        puffMesh.triangles = puffTris;
-        puffMesh.bounds = new Bounds(Vector3.zero, new Vector3(180f, 20f, 180f));
-
-        var shader = TreadShredShaders.Load(KickupShaderName, KickupShaderResource, DecalShaderName, "Sprites/Default");
-        puffMaterial = new Material(shader)
-        {
-            name = "TreadShredDirtKickupMat",
-            mainTexture = cachedDustTex,
-            color = Color.white
-        };
-
-        var puffObj = new GameObject("TreadShredDirtKickup");
-        puffObj.transform.SetParent(transform, false);
-        puffObj.AddComponent<MeshFilter>().sharedMesh = puffMesh;
-        var rend = puffObj.AddComponent<MeshRenderer>();
-        rend.sharedMaterial = puffMaterial;
-        rend.shadowCastingMode = ShadowCastingMode.Off;
-        rend.receiveShadows = false;
-        rend.lightProbeUsage = LightProbeUsage.Off;
-        rend.reflectionProbeUsage = ReflectionProbeUsage.Off;
-        rend.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+    private GameObject CreatePooledQuad(string quadName, Mesh quadMesh, Material material, out MeshRenderer renderer)
+    {
+        var obj = new GameObject(quadName);
+        obj.transform.SetParent(transform, false);
+        obj.AddComponent<MeshFilter>().sharedMesh = quadMesh;
+        renderer = obj.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.lightProbeUsage = LightProbeUsage.Off;
+        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+        obj.SetActive(false);
+        return obj;
     }
 
     private void LateUpdate()
@@ -427,19 +425,6 @@ public sealed class TreadShredTreads : MonoBehaviour
         if (activeCount > 0)
             FadeActiveStamps(now);
 
-        if (geometryDirty)
-        {
-            treadMesh.vertices = vertices;
-            treadMesh.colors32 = colors;
-            geometryDirty = false;
-            colorsDirty = false;
-        }
-        else if (colorsDirty)
-        {
-            treadMesh.colors32 = colors;
-            colorsDirty = false;
-        }
-
         if (activePuffCount > 0 && dt > 0f)
             UpdateDirtPuffs(dt);
     }
@@ -483,71 +468,93 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private void StampPair(float centerX, float centerZ, float fwdX, float fwdZ, float now)
     {
+        if (slots == null)
+            return;
+
         var rightX = fwdZ;
         var rightZ = -fwdX;
         var y = floorY + TrackElevation;
+        var yawDeg = Mathf.Atan2(fwdX, fwdZ) * Mathf.Rad2Deg;
+        var rot = Quaternion.Euler(90f, yawDeg, 0f);
+        var scale = new Vector3(TrackWidth, TrackLength, 1f);
 
         var slotIndex = writeIndex;
         writeIndex = (writeIndex + 1) % MaxPairs;
-        if (!slots[slotIndex].Active)
+        var slot = slots[slotIndex];
+        if (!slot.Active)
             activeCount++;
-
-        slots[slotIndex] = new StampSlot
-        {
-            SpawnTime = now,
-            BaseAlpha = defaultAlpha,
-            Active = true
-        };
-
-        var leftQuad = slotIndex * 2;
-        var rightQuad = leftQuad + 1;
 
         var lx = centerX - rightX * TrackHalfGauge;
         var lz = centerZ - rightZ * TrackHalfGauge;
         var rx = centerX + rightX * TrackHalfGauge;
         var rz = centerZ + rightZ * TrackHalfGauge;
 
-        WriteTrackQuad(leftQuad, lx, lz, y, fwdX, fwdZ, rightX, rightZ, defaultAlpha);
-        WriteTrackQuad(rightQuad, rx, rz, y, fwdX, fwdZ, rightX, rightZ, defaultAlpha);
-        geometryDirty = true;
+        slot.LeftTransform.SetPositionAndRotation(new Vector3(lx, y, lz), rot);
+        slot.LeftTransform.localScale = scale;
+        slot.RightTransform.SetPositionAndRotation(new Vector3(rx, y, rz), rot);
+        slot.RightTransform.localScale = scale;
 
-        var rearShift = 1.05f;
-        SpawnDirtPuff(lx - fwdX * rearShift, floorY + 0.16f, lz - fwdZ * rearShift, -fwdX, -fwdZ, -rightX, -rightZ);
-        SpawnDirtPuff(rx - fwdX * rearShift, floorY + 0.16f, rz - fwdZ * rearShift, -fwdX, -fwdZ, rightX, rightZ);
+        ApplyColor(slot.LeftRenderer, new Color(1f, 1f, 1f, defaultAlpha));
+        ApplyColor(slot.RightRenderer, new Color(1f, 1f, 1f, defaultAlpha));
+
+        if (!slot.LeftObj.activeSelf)
+            slot.LeftObj.SetActive(true);
+        if (!slot.RightObj.activeSelf)
+            slot.RightObj.SetActive(true);
+
+        slot.SpawnTime = now;
+        slot.BaseAlpha = defaultAlpha;
+        slot.LastAlpha = defaultAlpha;
+        slot.Active = true;
+        slots[slotIndex] = slot;
+
+        var rearShift = 0.88f;
+        SpawnDirtPuff(lx - fwdX * rearShift, floorY + 0.18f, lz - fwdZ * rearShift, -fwdX, -fwdZ, -rightX, -rightZ);
+        SpawnDirtPuff(rx - fwdX * rearShift, floorY + 0.18f, rz - fwdZ * rearShift, -fwdX, -fwdZ, rightX, rightZ);
     }
 
     private void SpawnDirtPuff(float x, float y, float z, float backX, float backZ, float outX, float outZ)
     {
+        if (puffs == null)
+            return;
+
         var idx = puffWriteIndex;
         puffWriteIndex = (puffWriteIndex + 1) % MaxKickupPuffs;
-        if (!puffs[idx].Active)
+        var p = puffs[idx];
+        if (p.Obj == null)
+            return;
+
+        if (!p.Active)
             activePuffCount++;
 
-        var speedBack = NextRange(0.75f, 1.55f);
-        var speedOut = NextRange(0.15f, 0.55f);
+        var speedBack = NextRange(0.70f, 1.45f);
+        var speedOut = NextRange(0.15f, 0.50f);
         var speedUp = NextRange(0.75f, 1.35f);
 
-        puffs[idx] = new DirtPuff
-        {
-            Position = new Vector3(x + NextRange(-0.08f, 0.08f), y, z + NextRange(-0.08f, 0.08f)),
-            Velocity = new Vector3(backX * speedBack + outX * speedOut, speedUp, backZ * speedBack + outZ * speedOut),
-            Age = 0f,
-            Lifetime = NextRange(0.45f, 0.68f),
-            StartSize = NextRange(0.32f, 0.44f),
-            EndSize = NextRange(0.95f, 1.32f),
-            Roll = NextRange(0f, Mathf.PI * 2f),
-            RollSpeed = NextRange(-1.8f, 1.8f),
-            PeakAlpha = NextRange(0.34f, 0.48f),
-            Active = true
-        };
+        p.Position = new Vector3(x + NextRange(-0.08f, 0.08f), y, z + NextRange(-0.08f, 0.08f));
+        p.Velocity = new Vector3(backX * speedBack + outX * speedOut, speedUp, backZ * speedBack + outZ * speedOut);
+        p.Age = 0f;
+        p.Lifetime = NextRange(0.45f, 0.65f);
+        p.StartSize = NextRange(0.32f, 0.44f);
+        p.EndSize = NextRange(0.92f, 1.28f);
+        p.Roll = NextRange(0f, 360f);
+        p.RollSpeed = NextRange(-95f, 95f);
+        p.PeakAlpha = NextRange(0.34f, 0.48f);
+        p.Active = true;
+        puffs[idx] = p;
+
+        p.Transform.position = p.Position;
+        p.Transform.localScale = new Vector3(p.StartSize, p.StartSize, 1f);
+        ApplyColor(p.Renderer, new Color(dustTint.r, dustTint.g, dustTint.b, 0.05f));
+        if (!p.Obj.activeSelf)
+            p.Obj.SetActive(true);
     }
 
     private void UpdateDirtPuffs(float dt)
     {
         if (cachedCamera == null)
             cachedCamera = Camera.main;
-        var camRight = cachedCamera != null ? cachedCamera.transform.right : Vector3.right;
-        var camUp = cachedCamera != null ? cachedCamera.transform.up : Vector3.up;
+        var camRot = cachedCamera != null ? cachedCamera.transform.rotation : Quaternion.identity;
 
         var alive = 0;
         for (var i = 0; i < MaxKickupPuffs; i++)
@@ -561,7 +568,8 @@ public sealed class TreadShredTreads : MonoBehaviour
             {
                 p.Active = false;
                 puffs[i] = p;
-                ClearPuffQuad(i);
+                if (p.Obj != null && p.Obj.activeSelf)
+                    p.Obj.SetActive(false);
                 continue;
             }
 
@@ -570,70 +578,22 @@ public sealed class TreadShredTreads : MonoBehaviour
             p.Velocity.x *= 1f - Mathf.Min(0.85f, dt * 2.4f);
             p.Velocity.z *= 1f - Mathf.Min(0.85f, dt * 2.4f);
             p.Velocity.y -= dt * 1.15f;
-            if (p.Position.y < floorY + 0.12f)
-                p.Position.y = floorY + 0.12f;
+            if (p.Position.y < floorY + 0.14f)
+                p.Position.y = floorY + 0.14f;
             p.Roll += p.RollSpeed * dt;
             puffs[i] = p;
 
-            var halfSize = Mathf.Lerp(p.StartSize, p.EndSize, Mathf.SmoothStep(0f, 1f, t)) * 0.5f;
-            var cos = Mathf.Cos(p.Roll);
-            var sin = Mathf.Sin(p.Roll);
-            var uAxis = (camRight * cos + camUp * sin) * halfSize;
-            var vAxis = (-camRight * sin + camUp * cos) * halfSize;
+            var size = Mathf.Lerp(p.StartSize, p.EndSize, Mathf.SmoothStep(0f, 1f, t));
+            p.Transform.SetPositionAndRotation(p.Position, camRot * Quaternion.Euler(0f, 0f, p.Roll));
+            p.Transform.localScale = new Vector3(size, size, 1f);
 
-            var vi = i * 4;
-            puffVerts[vi] = p.Position - uAxis - vAxis;
-            puffVerts[vi + 1] = p.Position + uAxis - vAxis;
-            puffVerts[vi + 2] = p.Position + uAxis + vAxis;
-            puffVerts[vi + 3] = p.Position - uAxis + vAxis;
-
-            var env = Mathf.SmoothStep(0f, 0.18f, t) * (1f - t) * (1f - t);
-            var alpha = (byte)Mathf.Clamp(Mathf.RoundToInt(env * p.PeakAlpha * 255f), 0, 255);
-            var c = new Color32(
-                (byte)Mathf.RoundToInt(dustTint.r * 255f),
-                (byte)Mathf.RoundToInt(dustTint.g * 255f),
-                (byte)Mathf.RoundToInt(dustTint.b * 255f),
-                alpha);
-            puffColors[vi] = c;
-            puffColors[vi + 1] = c;
-            puffColors[vi + 2] = c;
-            puffColors[vi + 3] = c;
+            var env = SmoothRange(0f, 0.18f, t) * (1f - t) * (1f - t);
+            var alpha = Mathf.Clamp01(env * p.PeakAlpha);
+            ApplyColor(p.Renderer, new Color(dustTint.r, dustTint.g, dustTint.b, alpha));
             alive++;
         }
 
         activePuffCount = alive;
-        puffMesh.vertices = puffVerts;
-        puffMesh.colors32 = puffColors;
-    }
-
-    private void ClearPuffQuad(int index)
-    {
-        var vi = index * 4;
-        var zero = new Color32(0, 0, 0, 0);
-        puffColors[vi] = zero;
-        puffColors[vi + 1] = zero;
-        puffColors[vi + 2] = zero;
-        puffColors[vi + 3] = zero;
-    }
-
-    private void WriteTrackQuad(int quadIndex, float cx, float cz, float y, float fwdX, float fwdZ, float rightX, float rightZ, byte alpha)
-    {
-        var vi = quadIndex * 4;
-        var rx = rightX * TrackHalfWidth;
-        var rz = rightZ * TrackHalfWidth;
-        var fx = fwdX * TrackHalfLength;
-        var fz = fwdZ * TrackHalfLength;
-
-        vertices[vi] = new Vector3(cx - rx - fx, y, cz - rz - fz);
-        vertices[vi + 1] = new Vector3(cx + rx - fx, y, cz + rz - fz);
-        vertices[vi + 2] = new Vector3(cx + rx + fx, y, cz + rz + fz);
-        vertices[vi + 3] = new Vector3(cx - rx + fx, y, cz - rz + fz);
-
-        var col = new Color32(255, 255, 255, alpha);
-        colors[vi] = col;
-        colors[vi + 1] = col;
-        colors[vi + 2] = col;
-        colors[vi + 3] = col;
     }
 
     private void FadeActiveStamps(float now)
@@ -653,8 +613,10 @@ public sealed class TreadShredTreads : MonoBehaviour
             {
                 slot.Active = false;
                 slots[i] = slot;
-                SetPairAlpha(i, 0);
-                colorsDirty = true;
+                if (slot.LeftObj != null && slot.LeftObj.activeSelf)
+                    slot.LeftObj.SetActive(false);
+                if (slot.RightObj != null && slot.RightObj.activeSelf)
+                    slot.RightObj.SetActive(false);
                 continue;
             }
 
@@ -663,20 +625,27 @@ public sealed class TreadShredTreads : MonoBehaviour
                 continue;
 
             var t = 1f - (age - fadeStart) / fadeSpan;
-            var alpha = (byte)(slot.BaseAlpha * t * t);
-            SetPairAlpha(i, alpha);
-            colorsDirty = true;
+            var alpha = slot.BaseAlpha * t * t;
+            if (Mathf.Abs(alpha - slot.LastAlpha) < 0.015f)
+                continue;
+
+            slot.LastAlpha = alpha;
+            slots[i] = slot;
+            var c = new Color(1f, 1f, 1f, alpha);
+            ApplyColor(slot.LeftRenderer, c);
+            ApplyColor(slot.RightRenderer, c);
         }
 
         activeCount = remaining;
     }
 
-    private void SetPairAlpha(int slotIndex, byte alpha)
+    private void ApplyColor(MeshRenderer renderer, Color color)
     {
-        var col = new Color32(255, 255, 255, alpha);
-        var vi = slotIndex * 8;
-        for (var k = 0; k < 8; k++)
-            colors[vi + k] = col;
+        if (renderer == null)
+            return;
+        propertyBlock.Clear();
+        propertyBlock.SetColor(ColorId, color);
+        renderer.SetPropertyBlock(propertyBlock);
     }
 
     private float NextRange(float min, float max)
@@ -694,17 +663,19 @@ public sealed class TreadShredTreads : MonoBehaviour
     {
         if (activeInstance == this)
             activeInstance = null;
-        if (treadMesh != null)
-            Destroy(treadMesh);
         if (treadMaterial != null)
             Destroy(treadMaterial);
-        if (puffMesh != null)
-            Destroy(puffMesh);
-        if (puffMaterial != null)
-            Destroy(puffMaterial);
+        if (treadTex != null)
+            Destroy(treadTex);
     }
 
-    private static Texture2D BuildTreadPatternTexture()
+    private static float SmoothRange(float edge0, float edge1, float x)
+    {
+        var t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+        return t * t * (3f - 2f * t);
+    }
+
+    private static Texture2D BuildTreadPatternTexture(Color rutColor, Color bermColor)
     {
         const int size = 128;
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
@@ -719,23 +690,32 @@ public sealed class TreadShredTreads : MonoBehaviour
         for (var py = 0; py < size; py++)
         {
             var v = (py + 0.5f) / size;
-            var endFade = Mathf.SmoothStep(0f, 0.14f, v) * (1f - Mathf.SmoothStep(0.86f, 1f, v));
+            var endFade = SmoothRange(0f, 0.14f, v) * (1f - SmoothRange(0.86f, 1f, v));
 
             for (var px = 0; px < size; px++)
             {
                 var u = (px + 0.5f) / size;
-                var chevronShift = Mathf.Abs(u - 0.5f) * 0.24f;
-                var barPhase = Mathf.Repeat((v + chevronShift) * 4.5f, 1f);
-                var bar = Mathf.SmoothStep(0.06f, 0.22f, barPhase) * (1f - Mathf.SmoothStep(0.60f, 0.76f, barPhase));
+                var chevronShift = Mathf.Abs(u - 0.5f) * 0.22f;
+                var barPhase = Mathf.Repeat((v + chevronShift) * 4.0f, 1f);
+                var cleatDark = SmoothRange(0.06f, 0.20f, barPhase) * (1f - SmoothRange(0.58f, 0.74f, barPhase));
+                var cleatCrest = SmoothRange(0.68f, 0.80f, barPhase) * (1f - SmoothRange(0.88f, 0.98f, barPhase));
 
-                var edge = Mathf.SmoothStep(0.05f, 0.18f, u) * (1f - Mathf.SmoothStep(0.82f, 0.95f, u));
-                var centerGroove = 1f - 0.62f * Mathf.Exp(-Mathf.Pow((u - 0.5f) * 10.5f, 2f));
-                var outerRail = Mathf.SmoothStep(0.06f, 0.14f, u) * (1f - Mathf.SmoothStep(0.16f, 0.24f, u))
-                    + Mathf.SmoothStep(0.76f, 0.84f, u) * (1f - Mathf.SmoothStep(0.86f, 0.94f, u));
-                var compactedBase = 0.26f * edge;
-                var alpha = Mathf.Clamp01((bar * centerGroove * 0.92f + outerRail * 0.52f + compactedBase) * edge * endFade);
-                var shade = (byte)(Mathf.Clamp01(0.65f + bar * 0.35f) * 255f);
-                pixels[py * size + px] = new Color32(shade, shade, shade, (byte)(alpha * 255f));
+                var innerBand = SmoothRange(0.14f, 0.24f, u) * (1f - SmoothRange(0.76f, 0.86f, u));
+                var centerGap = 1f - 0.55f * Mathf.Exp(-Mathf.Pow((u - 0.5f) * 11f, 2f));
+                var outerBerm = SmoothRange(0.02f, 0.12f, u) * (1f - SmoothRange(0.16f, 0.26f, u))
+                    + SmoothRange(0.74f, 0.84f, u) * (1f - SmoothRange(0.88f, 0.98f, u));
+
+                var darkAlpha = (cleatDark * centerGap * 0.92f + 0.36f) * innerBand;
+                var bermAlpha = outerBerm * 0.58f + cleatCrest * innerBand * 0.34f;
+                var totalAlpha = Mathf.Clamp01(Mathf.Max(darkAlpha, bermAlpha) * endFade);
+                var bermMix = Mathf.Clamp01(bermAlpha / Mathf.Max(0.001f, darkAlpha + bermAlpha));
+
+                var rgb = Color.Lerp(rutColor, bermColor, bermMix);
+                pixels[py * size + px] = new Color32(
+                    (byte)Mathf.RoundToInt(Mathf.Clamp01(rgb.r) * 255f),
+                    (byte)Mathf.RoundToInt(Mathf.Clamp01(rgb.g) * 255f),
+                    (byte)Mathf.RoundToInt(Mathf.Clamp01(rgb.b) * 255f),
+                    (byte)Mathf.RoundToInt(totalAlpha * 255f));
             }
         }
 
