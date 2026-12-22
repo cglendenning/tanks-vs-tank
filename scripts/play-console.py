@@ -143,7 +143,7 @@ def check_upload_key(auth, bundle):
 
 
 ROOT = Path(__file__).resolve().parent.parent
-MEDIA = ROOT / "Store/media/2.0.3/google-play"
+MEDIA = ROOT / "Store/media/2.0.4/google-play"
 PROMO_VIDEO = "https://www.youtube.com/watch?v=noxvYyTFfE8"
 
 

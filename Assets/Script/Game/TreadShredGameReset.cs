@@ -5,7 +5,7 @@ using UnityEngine;
 
 public static class TreadShredGameReset
 {
-    private static readonly string[] LegacyKeys = { "OpenLv", "CountKill", "intro", "Sound", "Music", "Vibrate", "Camera" };
+    private static readonly string[] LegacyKeys = { "OpenLv", "CountKill", "intro", "Sound", "Music", "Vibrate", "Camera", "CameraView" };
 
     public static IEnumerable<string> ErasedKeys()
     {

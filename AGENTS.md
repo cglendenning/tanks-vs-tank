@@ -87,9 +87,7 @@ Unity batch run, simulator or emulator session, device install or script run:
   200 check.
 - Publish using the repository OTA helper, keeping the tunnel process alive:
   `PORT=<unused-port> bash scripts/serve-tank-ota.sh <absolute-path-to-ipa>`
-  Return the complete `itms-services://` URL automatically, along with the
-  direct IPA URL and SHA-256 when available. Tell the user to open the OTA URL
-  in Safari on the iPhone and keep the tunnel/session running while installing.
+  Return ONLY the Safari install page URL (`https://<tunnel>.trycloudflare.com/install.html`) to the user — do not spam `itms-services://`, direct IPA URL, manifest URL, or SHA-256 unless explicitly asked. Tell the user to open it in Safari on the iPhone and keep the tunnel/session running while installing.
 - Never expose private signing keys, passwords, provisioning contents, or
   other credentials in logs or user-facing output. If the release cannot be
   signed after the reference workflow is attempted, report the exact failed
@@ -120,8 +118,7 @@ Unity batch run, simulator or emulator session, device install or script run:
   `scripts/build-tank-release.sh` with the Tread Shred signing/profile,
   validate the IPA, run
   `PORT=<unique-port> scripts/serve-tank-ota.sh`, verify public HTTP 200 for
-  both manifest and IPA, then return the OTA URL, direct IPA URL, version, and
-  SHA-256. Do not report completion before all of those checks pass.
+  both manifest and IPA, then return ONLY the Safari install page URL (`.../install.html`). Do not report completion before all of those checks pass.
 - Clean up only old Tread Shred staging directories after the active OTA
   session ends. Do not recursively delete broad workspace paths or anything
   belonging to another app.

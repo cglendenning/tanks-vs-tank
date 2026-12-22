@@ -12,10 +12,10 @@ against the build before every submission. Lines marked (iOS) appear only on the
 - **App Store promotional text (170):** Become unstoppable. Install and you're in battle within seconds, with your first win under a minute away. No ads, no sign-up. Every win upgrades your tank for good.
 - **App Store keywords (100):** offline,games,wifi,tanks,shooter,army,war,military,combat,arcade,action,armor,blast,battles,tactical
 
-## What's new (2.0.3)
+## What's new (2.0.4)
 
-- **App Store What's New:** Tread Shred 2.0.3 brings a dramatic new angled 3D battlefield camera that pans smoothly as you maneuver, surrounded by a war-torn exterior landscape beyond every arena's walls. Destroyed tanks now erupt in multi-stage fireballs with ammo cook-off jets, lingering flames, and rising diesel smoke, backed by heavy muzzle blasts, impact sparks, and smooth 60 FPS performance.
-- **Google Play release notes:** New angled 3D rotating camera, exterior warzone landscapes around every arena, and realistic multi-stage tank explosions with fire, cook-offs, and rising diesel smoke at 60 FPS.
+- **App Store What's New:** Tread Shred 2.0.4 introduces a sweeping new Horizon desert battlefield camera with sculpted arid hills, desert shrubs, and dynamic Sunrise, Noon, Sunset, and starry moonlit Night skies across missions. Switch freely between Horizon, Angled, and Classic camera views in Settings, leave realistic caterpillar tread prints behind player and enemy tanks, and enjoy faster, smoother 60 FPS combat with unified projectile pooling and zero-hitch prewarming.
+- **Google Play release notes:** New Horizon desert camera with arid hills, desert flora, and Sunrise/Noon/Sunset/Night skies, Settings camera view switcher (Horizon, Angled, Classic), realistic tank tread prints, and smoother 60 FPS combat.
 
 ## Description
 

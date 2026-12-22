@@ -10,6 +10,7 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
     private const float ColumnOffset = 400f;
     private const float ColumnWidth = 560f;
     private static readonly float[] RowY = { 250f, 130f, 10f, -110f };
+    private static readonly float[] LeftRowY = { 265f, 170f, 75f, -20f, -115f };
 
     private LoadLv menu;
     private Font font;
@@ -17,6 +18,7 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
     private Button musicButton;
     private Button vibrationButton;
     private Button cameraButton;
+    private Button viewButton;
     private Text balanceText;
     private Text statusText;
     private System.Action<string> showStatus;
@@ -39,11 +41,12 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
         TreadShredUi.CreateText("SETTINGS", backdrop, new Vector2(0f, 420f), new Vector2(900f, 90f), 72, font)
             .color = TreadShredUi.TitleColor;
 
-        soundButton = CreateToggleRow("SOUND", RowY[0], backdrop, () => menu.SetSoundEnabled(!menu.SoundEnabled));
-        musicButton = CreateToggleRow("MUSIC", RowY[1], backdrop, () => menu.SetMusicEnabled(!menu.MusicEnabled));
-        vibrationButton = CreateToggleRow("VIBRATION", RowY[2], backdrop,
+        soundButton = CreateToggleRow("SOUND", LeftRowY[0], backdrop, () => menu.SetSoundEnabled(!menu.SoundEnabled));
+        musicButton = CreateToggleRow("MUSIC", LeftRowY[1], backdrop, () => menu.SetMusicEnabled(!menu.MusicEnabled));
+        vibrationButton = CreateToggleRow("VIBRATION", LeftRowY[2], backdrop,
             () => menu.SetVibrationEnabled(!menu.VibrationEnabled));
-        cameraButton = CreateToggleRow("CAMERA", RowY[3], backdrop, () => menu.SetCameraFollows(!menu.CameraFollows));
+        cameraButton = CreateToggleRow("CAMERA", LeftRowY[3], backdrop, () => menu.SetCameraFollows(!menu.CameraFollows));
+        viewButton = CreateToggleRow("VIEW", LeftRowY[4], backdrop, Camerafllow.CycleSavedView);
 
         TreadShredUi.CreateText("GEMS", backdrop, new Vector2(ColumnOffset, RowY[0] + 30f),
             new Vector2(ColumnWidth, 56f), 48, font).color = TreadShredUi.TitleColor;
@@ -85,11 +88,11 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
 
     private Button CreateToggleRow(string label, float y, RectTransform parent, System.Action toggle)
     {
-        var text = TreadShredUi.CreateText(label, parent, new Vector2(-ColumnOffset - 90f, y), new Vector2(360f, 96f),
-            44, font);
+        var text = TreadShredUi.CreateText(label, parent, new Vector2(-ColumnOffset - 90f, y), new Vector2(360f, 82f),
+            40, font);
         text.alignment = TextAnchor.MiddleLeft;
         return TreadShredUi.CreateButton(string.Empty, parent, new Vector2(-ColumnOffset + 170f, y),
-            new Vector2(220f, 96f), 36, font, () =>
+            new Vector2(240f, 82f), 32, font, () =>
             {
                 toggle();
                 Refresh();
@@ -115,6 +118,7 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
             HapticsRules.SettingLabel(menu.VibrationEnabled, TreadShredHaptics.DeviceCanVibrate));
         vibrationButton.interactable = TreadShredHaptics.DeviceCanVibrate;
         TreadShredUi.SetLabel(cameraButton, menu.CameraFollows ? "FOLLOW" : "FIXED");
+        TreadShredUi.SetLabel(viewButton, Camerafllow.ViewLabel(Camerafllow.SavedView));
 
         var store = TreadShredStore.Ensure();
         balanceText.text = OfferLabels.Owned(store.Wallet.Balance);
