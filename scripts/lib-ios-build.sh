@@ -6,14 +6,12 @@ set_plist_string() {
     /usr/libexec/PlistBuddy -c "Add $key string $value" "$plist"
 }
 
-build_tread_shred_ios_ipa() {
+export_tread_shred_ios_ipa() {
   local root_dir="$1"
   local archive_subdir="$2"
   local export_subdir="$3"
   local export_options_name="$4"
-  local unity_log_name="$5"
 
-  local unity_bin="${UNITY_BIN:-/Users/craig/Unity/Hub/Editor/6000.3.27f2/Unity.app/Contents/MacOS/Unity}"
   local ios_dir="$root_dir/Builds/iOSDevice"
   local archive_dir="$ios_dir/$archive_subdir"
   local archive_path="$archive_dir/TreadShred.xcarchive"
@@ -21,10 +19,7 @@ build_tread_shred_ios_ipa() {
   local export_options="$ios_dir/$export_options_name"
   local ios_bundle_id="com.tgts.tanksvstank"
 
-  mkdir -p "$root_dir/Logs" "$archive_dir" "$export_dir"
-  "$unity_bin" -batchmode -quit -nographics -projectPath "$root_dir" \
-    -executeMethod TankBuildAutomation.BuildIosFromCommandLine \
-    -logFile "$root_dir/Logs/$unity_log_name"
+  mkdir -p "$archive_dir" "$export_dir"
   pod install --project-directory="$ios_dir"
 
   rm -rf "$archive_path" "$export_dir"/TreadShred.app "$export_dir"/TreadShred.ipa
