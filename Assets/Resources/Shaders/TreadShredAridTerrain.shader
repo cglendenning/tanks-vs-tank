@@ -136,25 +136,25 @@ Shader "TreadShred/AridTerrain"
                 float det = dot(dpdx, r1);
                 float detSign = det >= 0.0 ? 1.0 : -1.0;
                 float invScale = rsqrt(max(abs(det), 1e-5));
-                half outerMask = smoothstep((half)0.03, (half)0.24, (half)i.uv.y);
+                half outerMask = smoothstep((half)0.10, (half)0.44, (half)i.uv.y);
                 float bumpStrength = lerp(0.55, lerp(2.2, 3.6, (float)cliffBlend), (float)outerMask);
                 float3 bumpVec = detSign * (dhdx * r1 + dhdy * r2) * (invScale * bumpStrength);
                 float bumpLen = length(bumpVec);
                 bumpVec *= min(1.0, 0.72 / max(bumpLen, 1e-4));
                 float3 detailN = normalize(n - bumpVec);
 
-                half3 sandTinted = lerp(detailPhoto * (half)1.05, _SandColor.rgb * (detailLum * (half)1.92), (half)0.52);
+                half3 sandTinted = lerp(detailPhoto * (half)0.88, _SandColor.rgb * (detailLum * (half)1.48), (half)0.54);
                 half strataMask = saturate((rockLum - (half)0.38) * (half)2.2) * lerp((half)0.35, (half)0.85, altT);
                 half3 rockPalette = lerp(_RockColor.rgb, _StrataColor.rgb, strataMask);
-                half3 rockTinted = lerp(rockPhoto * (half)1.02, rockPalette * (rockLum * (half)1.95), (half)0.58);
+                half3 rockTinted = lerp(rockPhoto * (half)0.86, rockPalette * (rockLum * (half)1.52), (half)0.60);
                 half3 surface = lerp(sandTinted, rockTinted, cliffBlend);
 
                 half macroLum = dot(macro, half3(0.299, 0.587, 0.114));
-                half3 macroGrade = min(macro / max(macroLum, (half)0.12), half3(1.6, 1.6, 1.6));
+                half3 macroGrade = min(macro / max(macroLum, (half)0.12), half3(1.5, 1.5, 1.5));
                 half3 gradedSurface = surface
-                    * lerp(half3(1.0, 1.0, 1.0), macroGrade, (half)0.35)
-                    * lerp((half)0.82, (half)1.16, saturate(macroLum * (half)1.45));
-                half3 nearGround = macro * lerp((half)0.82, (half)1.18, detailLum);
+                    * lerp(half3(1.0, 1.0, 1.0), macroGrade, (half)0.38)
+                    * lerp((half)0.80, (half)1.14, saturate(macroLum * (half)1.40));
+                half3 nearGround = macro * lerp((half)0.78, (half)1.14, detailLum);
                 half3 albedo = lerp(nearGround, gradedSurface, outerMask);
 
                 float3 sunDir = normalize(_SunDir.xyz + float3(0.0, 1e-5, 0.0));
@@ -173,9 +173,9 @@ Shader "TreadShred/AridTerrain"
                 lit += _RimColor.rgb * (fresnel * sunBack * ridgeMask * _RimStrength);
 
                 half moonFacing = saturate((half)(dot(detailN, sunDir) * 0.65 + 0.35));
-                half topSlope = smoothstep((half)0.25, (half)0.92, (half)detailN.y);
-                half moonSheen = (topSlope * (half)0.45 + fresnel * (half)0.75) * moonFacing * lerp((half)0.55, (half)1.25, photoLum);
-                lit += _MoonGlowColor.rgb * (moonSheen * _MoonGlowStrength * lerp((half)0.30, (half)1.0, ridgeMask));
+                half topSlope = smoothstep((half)0.32, (half)0.92, (half)detailN.y);
+                half moonSheen = (topSlope * (half)0.26 + fresnel * (half)0.48) * moonFacing * lerp((half)0.55, (half)1.20, photoLum);
+                lit += _MoonGlowColor.rgb * (moonSheen * _MoonGlowStrength * lerp((half)0.12, (half)1.0, ridgeMask));
 
                 half aerialDist = smoothstep((half)105.0, (half)330.0, (half)viewDist);
                 half aerialRadial = smoothstep((half)0.28, (half)0.98, (half)i.uv.y);

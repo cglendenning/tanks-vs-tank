@@ -1220,10 +1220,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 var distT = SmoothRange(0.08f, 0.82f, v);
                 var elevT = Mathf.Clamp01((h - 1.5f) / Mathf.Max(1f, palette.HillHeight * 0.58f));
 
-                var nearFloorMatch = palette.MidTerrain * 0.62f;
-                var ridgeBlend = Color.Lerp(palette.MidTerrain, palette.HillColor, Mathf.Clamp01(distT * 0.55f + elevT * 0.50f));
-                ridgeBlend = Color.Lerp(ridgeBlend, palette.StrataAccent, strata * (0.20f + elevT * 0.34f));
-                var color = Color.Lerp(nearFloorMatch, ridgeBlend, SmoothRange(0.0f, 0.28f, v));
+                var nearFloorMatch = palette.MidTerrain * 0.44f;
+                var ridgeBlend = Color.Lerp(palette.MidTerrain * 0.85f, palette.HillColor, Mathf.Clamp01(distT * 0.55f + elevT * 0.50f));
+                ridgeBlend = Color.Lerp(ridgeBlend, palette.StrataAccent, strata * (0.18f + elevT * 0.32f));
+                var color = Color.Lerp(nearFloorMatch, ridgeBlend, SmoothRange(0.06f, 0.42f, v));
 
                 var variation = (gritA * 0.62f + gritB * 0.38f - 0.5f) * 0.16f;
                 color.r = Mathf.Clamp01((color.r + variation) * timeOfDay.TerrainGrade.r);
@@ -1446,7 +1446,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         for (var a = 0; a < attempts && placedCount < targetColonies; a++)
         {
             var angle = SampleVistaAngle();
-            var outward = Mathf.Lerp(4.8f, 92f, Mathf.Pow(NextFloat(), 1.28f));
+            var outward = Mathf.Lerp(4.8f, 54f, Mathf.Pow(NextFloat(), 1.22f));
             var basePos = SampleFloorOutwardPoint(angle, outward);
 
             var suitability = SampleEcologicalSuitability(basePos.x, basePos.z, outward);
@@ -1546,7 +1546,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         for (var a = 0; a < attempts && placedCount < targetOutcrops; a++)
         {
             var angle = SampleVistaAngle();
-            var outward = Mathf.Lerp(4.6f, 80f, Mathf.Pow(NextFloat(), 1.28f));
+            var outward = Mathf.Lerp(4.6f, 50f, Mathf.Pow(NextFloat(), 1.22f));
             var pos = SampleFloorOutwardPoint(angle, outward);
             var distScale = Mathf.Lerp(0.95f, 1.34f, Mathf.Clamp01((outward - 14f) / 68f));
             var width = NextRange(3.0f, 4.8f) * distScale;
@@ -1624,7 +1624,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         for (var a = 0; a < attempts && placedCount < targetPatches; a++)
         {
             var angle = SampleVistaAngle();
-            var outward = Mathf.Lerp(4.4f, 76f, Mathf.Pow(NextFloat(), 1.22f));
+            var outward = Mathf.Lerp(4.4f, 52f, Mathf.Pow(NextFloat(), 1.18f));
             var basePos = SampleFloorOutwardPoint(angle, outward);
 
             var suitability = SampleEcologicalSuitability(basePos.x, basePos.z, outward);
@@ -2866,27 +2866,27 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     0.38f, new Color(0.06f, 0.05f, 0.04f, 0.54f), 1.06f);
             case TimeOfDay.MoonlitNight:
                 return new TimeOfDayConfig(
-                    Hex(0x32, 0x52, 0x82),
-                    Hex(0x0E, 0x1E, 0x42),
-                    Hex(0x04, 0x09, 0x1A),
-                    Hex(0x0B, 0x13, 0x24),
-                    Hex(0x18, 0x28, 0x48),
-                    Hex(0x9A, 0xC2, 0xF8),
-                    Hex(0xF4, 0xF8, 0xFF),
+                    Hex(0x20, 0x36, 0x5C),
+                    Hex(0x0B, 0x18, 0x36),
+                    Hex(0x03, 0x07, 0x16),
+                    Hex(0x09, 0x10, 0x20),
+                    Hex(0x16, 0x24, 0x42),
+                    Hex(0x7E, 0xAC, 0xE8),
+                    Hex(0xEC, 0xF4, 0xFF),
                     new Vector3(0.24f, 0.125f, 0.962f),
-                    0.99905f, 54f, 0.72f, 0.95f,
-                    1.0f, 0.92f, 1.0f, 0.60f,
-                    Hex(0x24, 0x3A, 0x5E),
+                    0.99905f, 54f, 0.46f, 0.95f,
+                    1.0f, 0.54f, 1.0f, 0.65f,
+                    Hex(0x1B, 0x2C, 0x4A),
                     Hex(0xB8, 0xD2, 0xFF), 1.24f, new Vector3(42f, 28f, 0f),
                     Hex(0x4E, 0x60, 0x82),
-                    new Color(0.60f, 0.72f, 0.92f, 1f),
-                    new Color(0.78f, 0.86f, 1.00f, 1f),
-                    Hex(0x52, 0x6E, 0x9C), 0.045f, 0.62f,
-                    Hex(0x28, 0x40, 0x68), 0.48f,
-                    Hex(0x98, 0xC4, 0xFF), 0.62f,
-                    0.90f, 1.10f,
-                    Hex(0xA8, 0xCE, 0xFF), 0.68f,
-                    0.38f, new Color(0.02f, 0.04f, 0.09f, 0.48f), 1.22f);
+                    new Color(0.52f, 0.64f, 0.86f, 1f),
+                    new Color(0.76f, 0.85f, 1.00f, 1f),
+                    Hex(0x48, 0x64, 0x92), 0.042f, 0.48f,
+                    Hex(0x1E, 0x31, 0x54), 0.42f,
+                    Hex(0x88, 0xB8, 0xF8), 0.38f,
+                    0.68f, 0.84f,
+                    Hex(0x98, 0xC4, 0xFA), 0.58f,
+                    0.34f, new Color(0.02f, 0.04f, 0.09f, 0.48f), 1.22f);
             case TimeOfDay.StarlitNight:
                 return new TimeOfDayConfig(
                     Hex(0x14, 0x20, 0x3C),

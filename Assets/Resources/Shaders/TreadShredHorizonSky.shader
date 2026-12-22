@@ -134,17 +134,17 @@ Shader "TreadShred/HorizonSky"
 
                     if (moonVis > 0.5)
                     {
-                        float moonAzBias = 0.68 + 0.52 * pow(max(sunDot, 0.0001), 2.2);
-                        half moonMist = (half)(exp(-abs(h - 0.020) * 10.5) * smoothstep(-0.04, 0.014, h) * (0.30 + 0.44 * moonGlow) * moonAzBias);
-                        sky += lerp(_HorizonColor.rgb, _CloudRimColor.rgb, (half)0.68) * moonMist;
+                        float moonAzBias = 0.62 + 0.38 * pow(max(sunDot, 0.0001), 2.0);
+                        half moonMist = (half)(exp(-abs(h - 0.018) * 11.5) * smoothstep(-0.04, 0.014, h) * (0.10 + 0.16 * moonGlow) * moonAzBias);
+                        sky += lerp(_HorizonColor.rgb, _CloudRimColor.rgb, (half)0.55) * moonMist;
 
-                        half wideScatter = (half)(pow(max(sunDot, 0.0001), 3.2) * (0.14 + 0.28 * moonGlow) * smoothstep(-0.03, 0.08, h));
-                        half midHalo = (half)(pow(max(sunDot, 0.0001), 16.0) * (0.24 + 0.42 * moonGlow));
-                        half innerCorona = (half)(pow(max(sunDot, 0.0001), 90.0) * (0.46 + 0.54 * moonGlow));
+                        half wideScatter = (half)(pow(max(sunDot, 0.0001), 3.6) * (0.06 + 0.11 * moonGlow) * smoothstep(-0.03, 0.08, h));
+                        half midHalo = (half)(pow(max(sunDot, 0.0001), 18.0) * (0.10 + 0.16 * moonGlow));
+                        half innerCorona = (half)(pow(max(sunDot, 0.0001), 110.0) * (0.18 + 0.22 * moonGlow));
 
-                        sky += _CloudRimColor.rgb * half3(0.78, 0.90, 1.08) * wideScatter;
-                        sky += lerp(_CloudRimColor.rgb, _SunColor.rgb, (half)0.45) * midHalo;
-                        sky += _SunColor.rgb * (tightHalo * 0.55 + innerCorona);
+                        sky += _CloudRimColor.rgb * half3(0.72, 0.86, 1.05) * wideScatter;
+                        sky += lerp(_CloudRimColor.rgb, _SunColor.rgb, (half)0.35) * midHalo;
+                        sky += _SunColor.rgb * (tightHalo * 0.28 + innerCorona);
                     }
                     else
                     {
