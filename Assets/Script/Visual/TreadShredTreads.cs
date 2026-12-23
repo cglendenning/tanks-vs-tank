@@ -12,6 +12,7 @@ public sealed class TreadShredTreads : MonoBehaviour
     private const string DecalShaderName = "TreadShred/Decal";
     private const string DecalShaderResource = "Shaders/TreadShredDecal";
     private const int MaxPairs = 160;
+    private const int MaxStampInstances = MaxPairs * 2;
     private const int MaxKickupPuffs = 40;
     private const float StampDistance = 0.44f;
     private const float StampDistanceSq = StampDistance * StampDistance;
@@ -22,9 +23,9 @@ public sealed class TreadShredTreads : MonoBehaviour
     private const float TrackElevation = 0.045f;
     private const float TrackLifetime = 11f;
     private const float FadeStartFraction = 0.36f;
-    private const float RescanInterval = 0.25f;
 
     private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly List<Transform> PendingTanks = new List<Transform>(24);
 
     private static bool hooked;
     private static bool quitHookRegistered;
@@ -33,23 +34,15 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private struct StampSlot
     {
-        public GameObject LeftObj;
-        public GameObject RightObj;
-        public Transform LeftTransform;
-        public Transform RightTransform;
-        public MeshRenderer LeftRenderer;
-        public MeshRenderer RightRenderer;
+        public Matrix4x4 LeftMatrix;
+        public Matrix4x4 RightMatrix;
         public float SpawnTime;
         public float BaseAlpha;
-        public float LastAlpha;
         public bool Active;
     }
 
     private struct DirtPuff
     {
-        public GameObject Obj;
-        public Transform Transform;
-        public MeshRenderer Renderer;
         public Vector3 Position;
         public Vector3 Velocity;
         public float Age;
@@ -72,21 +65,28 @@ public sealed class TreadShredTreads : MonoBehaviour
     private readonly List<TrackedTank> trackedTanks = new List<TrackedTank>(24);
     private readonly Dictionary<int, TrackedTank> tankById = new Dictionary<int, TrackedTank>(24);
 
+    private Mesh quadMesh;
     private Texture2D treadTex;
     private Material treadMaterial;
-    private MaterialPropertyBlock propertyBlock;
+    private Material puffMaterial;
+    private MaterialPropertyBlock stampBlock;
+    private MaterialPropertyBlock puffBlock;
+
     private StampSlot[] slots;
+    private Matrix4x4[] stampMatrices;
+    private Vector4[] stampColors;
     private int writeIndex;
     private int activeCount;
 
     private DirtPuff[] puffs;
+    private Matrix4x4[] puffMatrices;
+    private Vector4[] puffColors;
     private int puffWriteIndex;
     private int activePuffCount;
+
     private Color dustTint;
     private uint rngState = 19381u;
-
     private float floorY;
-    private float nextScanTime;
     private float defaultAlpha = 0.90f;
     private Camera cachedCamera;
 
@@ -99,6 +99,20 @@ public sealed class TreadShredTreads : MonoBehaviour
         quitHookRegistered = false;
         activeInstance = null;
         cachedDustTex = null;
+        PendingTanks.Clear();
+    }
+
+    public static void NotifyTankSpawned(Transform tank)
+    {
+        if (tank == null)
+            return;
+        if (activeInstance != null && activeInstance.gameObject.scene == tank.gameObject.scene)
+        {
+            activeInstance.RegisterTank(tank);
+            return;
+        }
+        if (!PendingTanks.Contains(tank))
+            PendingTanks.Add(tank);
     }
 
     private static void RegisterQuitHook()
@@ -131,6 +145,7 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        PendingTanks.Clear();
         TryAttachToScene(scene);
     }
 
@@ -164,7 +179,10 @@ public sealed class TreadShredTreads : MonoBehaviour
         if (cachedDustTex == null)
             cachedDustTex = BuildDirtDustTexture();
 
-        propertyBlock = new MaterialPropertyBlock();
+        quadMesh = TreadShredPrimitives.UnitQuad();
+        stampBlock = new MaterialPropertyBlock();
+        puffBlock = new MaterialPropertyBlock();
+
         var ground = GroundRules.GroundFor(mission);
         var isNight = (mission - 1) % 4 == 2;
         defaultAlpha = isNight ? 0.78f : 0.90f;
@@ -172,15 +190,16 @@ public sealed class TreadShredTreads : MonoBehaviour
         rngState = (uint)(mission * 4099 + ground * 7919 + 1337);
 
         floorY = ResolveFloorY();
-        AllocateTreadPool(ground, isNight);
-        AllocatePuffPool();
-        ScanTanks();
+        AllocateBuffers(ground, isNight);
+        DrainPendingTanks();
+        ScanInitialTanks();
     }
 
     private void Start()
     {
         floorY = ResolveFloorY();
-        ScanTanks();
+        DrainPendingTanks();
+        ScanInitialTanks();
     }
 
     private static Color RutColorForGround(int ground, bool isNight)
@@ -298,7 +317,7 @@ public sealed class TreadShredTreads : MonoBehaviour
         return 0f;
     }
 
-    private void AllocateTreadPool(int ground, bool isNight)
+    private void AllocateBuffers(int ground, bool isNight)
     {
         var rutColor = RutColorForGround(ground, isNight);
         var bermColor = BermColorForGround(ground, isNight);
@@ -314,69 +333,24 @@ public sealed class TreadShredTreads : MonoBehaviour
             enableInstancing = true
         };
 
-        var quadMesh = TreadShredPrimitives.UnitQuad();
+        puffMaterial = TreadShredDecal.SharedMaterial(cachedDustTex, "Tread Shred Dirt Puff");
+
         slots = new StampSlot[MaxPairs];
-        for (var i = 0; i < MaxPairs; i++)
-        {
-            var left = CreatePooledQuad("TreadStampL", quadMesh, treadMaterial, out var leftRenderer);
-            var right = CreatePooledQuad("TreadStampR", quadMesh, treadMaterial, out var rightRenderer);
-            slots[i] = new StampSlot
-            {
-                LeftObj = left,
-                RightObj = right,
-                LeftTransform = left.transform,
-                RightTransform = right.transform,
-                LeftRenderer = leftRenderer,
-                RightRenderer = rightRenderer
-            };
-        }
-    }
+        stampMatrices = new Matrix4x4[MaxStampInstances];
+        stampColors = new Vector4[MaxStampInstances];
 
-    private void AllocatePuffPool()
-    {
-        var puffMat = TreadShredDecal.SharedMaterial(cachedDustTex, "Tread Shred Dirt Puff");
-        var quadMesh = TreadShredPrimitives.UnitQuad();
         puffs = new DirtPuff[MaxKickupPuffs];
-        if (puffMat == null)
-            return;
-
-        for (var i = 0; i < MaxKickupPuffs; i++)
-        {
-            var obj = CreatePooledQuad("TreadDirtPuff", quadMesh, puffMat, out var renderer);
-            puffs[i] = new DirtPuff
-            {
-                Obj = obj,
-                Transform = obj.transform,
-                Renderer = renderer
-            };
-        }
-    }
-
-    private GameObject CreatePooledQuad(string quadName, Mesh quadMesh, Material material, out MeshRenderer renderer)
-    {
-        var obj = new GameObject(quadName);
-        obj.transform.SetParent(transform, false);
-        obj.AddComponent<MeshFilter>().sharedMesh = quadMesh;
-        renderer = obj.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = material;
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.lightProbeUsage = LightProbeUsage.Off;
-        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-        renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
-        obj.SetActive(false);
-        return obj;
+        puffMatrices = new Matrix4x4[MaxKickupPuffs];
+        puffColors = new Vector4[MaxKickupPuffs];
     }
 
     private void LateUpdate()
     {
         var now = Time.time;
         var dt = Time.deltaTime;
-        if (now >= nextScanTime)
-        {
-            nextScanTime = now + RescanInterval;
-            ScanTanks();
-        }
+
+        if (PendingTanks.Count > 0)
+            DrainPendingTanks();
 
         for (var i = trackedTanks.Count - 1; i >= 0; i--)
         {
@@ -423,13 +397,31 @@ public sealed class TreadShredTreads : MonoBehaviour
         }
 
         if (activeCount > 0)
-            FadeActiveStamps(now);
+            RenderStamps(now);
 
-        if (activePuffCount > 0 && dt > 0f)
-            UpdateDirtPuffs(dt);
+        if (activePuffCount > 0)
+            RenderDirtPuffs(dt);
     }
 
-    private void ScanTanks()
+    private void DrainPendingTanks()
+    {
+        var myScene = gameObject.scene;
+        for (var i = PendingTanks.Count - 1; i >= 0; i--)
+        {
+            var t = PendingTanks[i];
+            if (t == null)
+            {
+                PendingTanks.RemoveAt(i);
+                continue;
+            }
+            if (t.gameObject.scene != myScene)
+                continue;
+            RegisterTank(t);
+            PendingTanks.RemoveAt(i);
+        }
+    }
+
+    private void ScanInitialTanks()
     {
         if (PlayerMoverment.instance != null)
             RegisterTank(PlayerMoverment.instance.transform);
@@ -489,22 +481,10 @@ public sealed class TreadShredTreads : MonoBehaviour
         var rx = centerX + rightX * TrackHalfGauge;
         var rz = centerZ + rightZ * TrackHalfGauge;
 
-        slot.LeftTransform.SetPositionAndRotation(new Vector3(lx, y, lz), rot);
-        slot.LeftTransform.localScale = scale;
-        slot.RightTransform.SetPositionAndRotation(new Vector3(rx, y, rz), rot);
-        slot.RightTransform.localScale = scale;
-
-        ApplyColor(slot.LeftRenderer, new Color(1f, 1f, 1f, defaultAlpha));
-        ApplyColor(slot.RightRenderer, new Color(1f, 1f, 1f, defaultAlpha));
-
-        if (!slot.LeftObj.activeSelf)
-            slot.LeftObj.SetActive(true);
-        if (!slot.RightObj.activeSelf)
-            slot.RightObj.SetActive(true);
-
+        slot.LeftMatrix = Matrix4x4.TRS(new Vector3(lx, y, lz), rot, scale);
+        slot.RightMatrix = Matrix4x4.TRS(new Vector3(rx, y, rz), rot, scale);
         slot.SpawnTime = now;
         slot.BaseAlpha = defaultAlpha;
-        slot.LastAlpha = defaultAlpha;
         slot.Active = true;
         slots[slotIndex] = slot;
 
@@ -515,15 +495,12 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private void SpawnDirtPuff(float x, float y, float z, float backX, float backZ, float outX, float outZ)
     {
-        if (puffs == null)
+        if (puffs == null || puffMaterial == null)
             return;
 
         var idx = puffWriteIndex;
         puffWriteIndex = (puffWriteIndex + 1) % MaxKickupPuffs;
         var p = puffs[idx];
-        if (p.Obj == null)
-            return;
-
         if (!p.Active)
             activePuffCount++;
 
@@ -542,65 +519,17 @@ public sealed class TreadShredTreads : MonoBehaviour
         p.PeakAlpha = NextRange(0.34f, 0.48f);
         p.Active = true;
         puffs[idx] = p;
-
-        p.Transform.position = p.Position;
-        p.Transform.localScale = new Vector3(p.StartSize, p.StartSize, 1f);
-        ApplyColor(p.Renderer, new Color(dustTint.r, dustTint.g, dustTint.b, 0.05f));
-        if (!p.Obj.activeSelf)
-            p.Obj.SetActive(true);
     }
 
-    private void UpdateDirtPuffs(float dt)
+    private void RenderStamps(float now)
     {
-        if (cachedCamera == null)
-            cachedCamera = Camera.main;
-        var camRot = cachedCamera != null ? cachedCamera.transform.rotation : Quaternion.identity;
+        if (quadMesh == null || treadMaterial == null)
+            return;
 
-        var alive = 0;
-        for (var i = 0; i < MaxKickupPuffs; i++)
-        {
-            var p = puffs[i];
-            if (!p.Active)
-                continue;
-
-            p.Age += dt;
-            if (p.Age >= p.Lifetime)
-            {
-                p.Active = false;
-                puffs[i] = p;
-                if (p.Obj != null && p.Obj.activeSelf)
-                    p.Obj.SetActive(false);
-                continue;
-            }
-
-            var t = p.Age / p.Lifetime;
-            p.Position += p.Velocity * dt;
-            p.Velocity.x *= 1f - Mathf.Min(0.85f, dt * 2.4f);
-            p.Velocity.z *= 1f - Mathf.Min(0.85f, dt * 2.4f);
-            p.Velocity.y -= dt * 1.15f;
-            if (p.Position.y < floorY + 0.14f)
-                p.Position.y = floorY + 0.14f;
-            p.Roll += p.RollSpeed * dt;
-            puffs[i] = p;
-
-            var size = Mathf.Lerp(p.StartSize, p.EndSize, Mathf.SmoothStep(0f, 1f, t));
-            p.Transform.SetPositionAndRotation(p.Position, camRot * Quaternion.Euler(0f, 0f, p.Roll));
-            p.Transform.localScale = new Vector3(size, size, 1f);
-
-            var env = SmoothRange(0f, 0.18f, t) * (1f - t) * (1f - t);
-            var alpha = Mathf.Clamp01(env * p.PeakAlpha);
-            ApplyColor(p.Renderer, new Color(dustTint.r, dustTint.g, dustTint.b, alpha));
-            alive++;
-        }
-
-        activePuffCount = alive;
-    }
-
-    private void FadeActiveStamps(float now)
-    {
         var fadeStart = TrackLifetime * FadeStartFraction;
         var fadeSpan = TrackLifetime - fadeStart;
         var remaining = 0;
+        var drawCount = 0;
 
         for (var i = 0; i < MaxPairs; i++)
         {
@@ -613,39 +542,118 @@ public sealed class TreadShredTreads : MonoBehaviour
             {
                 slot.Active = false;
                 slots[i] = slot;
-                if (slot.LeftObj != null && slot.LeftObj.activeSelf)
-                    slot.LeftObj.SetActive(false);
-                if (slot.RightObj != null && slot.RightObj.activeSelf)
-                    slot.RightObj.SetActive(false);
                 continue;
             }
 
             remaining++;
-            if (age <= fadeStart)
-                continue;
+            var alpha = slot.BaseAlpha;
+            if (age > fadeStart)
+            {
+                var t = 1f - (age - fadeStart) / fadeSpan;
+                alpha = slot.BaseAlpha * t * t;
+            }
 
-            var t = 1f - (age - fadeStart) / fadeSpan;
-            var alpha = slot.BaseAlpha * t * t;
-            if (Mathf.Abs(alpha - slot.LastAlpha) < 0.015f)
-                continue;
-
-            slot.LastAlpha = alpha;
-            slots[i] = slot;
-            var c = new Color(1f, 1f, 1f, alpha);
-            ApplyColor(slot.LeftRenderer, c);
-            ApplyColor(slot.RightRenderer, c);
+            var col = new Vector4(1f, 1f, 1f, alpha);
+            stampMatrices[drawCount] = slot.LeftMatrix;
+            stampColors[drawCount] = col;
+            drawCount++;
+            stampMatrices[drawCount] = slot.RightMatrix;
+            stampColors[drawCount] = col;
+            drawCount++;
         }
 
         activeCount = remaining;
+        if (drawCount <= 0)
+            return;
+
+        stampBlock.Clear();
+        stampBlock.SetVectorArray(ColorId, stampColors);
+        Graphics.DrawMeshInstanced(
+            quadMesh,
+            0,
+            treadMaterial,
+            stampMatrices,
+            drawCount,
+            stampBlock,
+            ShadowCastingMode.Off,
+            false,
+            0,
+            null,
+            LightProbeUsage.Off);
     }
 
-    private void ApplyColor(MeshRenderer renderer, Color color)
+    private void RenderDirtPuffs(float dt)
     {
-        if (renderer == null)
+        if (quadMesh == null || puffMaterial == null)
             return;
-        propertyBlock.Clear();
-        propertyBlock.SetColor(ColorId, color);
-        renderer.SetPropertyBlock(propertyBlock);
+
+        if (cachedCamera == null)
+            cachedCamera = Camera.main;
+        var camRot = cachedCamera != null ? cachedCamera.transform.rotation : Quaternion.identity;
+
+        var alive = 0;
+        var drawCount = 0;
+        for (var i = 0; i < MaxKickupPuffs; i++)
+        {
+            var p = puffs[i];
+            if (!p.Active)
+                continue;
+
+            if (dt > 0f)
+            {
+                p.Age += dt;
+                if (p.Age >= p.Lifetime)
+                {
+                    p.Active = false;
+                    puffs[i] = p;
+                    continue;
+                }
+
+                p.Position += p.Velocity * dt;
+                p.Velocity.x *= 1f - Mathf.Min(0.85f, dt * 2.4f);
+                p.Velocity.z *= 1f - Mathf.Min(0.85f, dt * 2.4f);
+                p.Velocity.y -= dt * 1.15f;
+                if (p.Position.y < floorY + 0.14f)
+                    p.Position.y = floorY + 0.14f;
+                p.Roll += p.RollSpeed * dt;
+                puffs[i] = p;
+            }
+
+            var t = Mathf.Clamp01(p.Age / Mathf.Max(0.001f, p.Lifetime));
+            var size = Mathf.Lerp(p.StartSize, p.EndSize, Mathf.SmoothStep(0f, 1f, t));
+            var env = SmoothRange(0f, 0.18f, t) * (1f - t) * (1f - t);
+            var alpha = Mathf.Clamp01(env * p.PeakAlpha);
+
+            alive++;
+            if (alpha <= 0.004f)
+                continue;
+
+            puffMatrices[drawCount] = Matrix4x4.TRS(
+                p.Position,
+                camRot * Quaternion.Euler(0f, 0f, p.Roll),
+                new Vector3(size, size, 1f));
+            puffColors[drawCount] = new Vector4(dustTint.r, dustTint.g, dustTint.b, alpha);
+            drawCount++;
+        }
+
+        activePuffCount = alive;
+        if (drawCount <= 0)
+            return;
+
+        puffBlock.Clear();
+        puffBlock.SetVectorArray(ColorId, puffColors);
+        Graphics.DrawMeshInstanced(
+            quadMesh,
+            0,
+            puffMaterial,
+            puffMatrices,
+            drawCount,
+            puffBlock,
+            ShadowCastingMode.Off,
+            false,
+            0,
+            null,
+            LightProbeUsage.Off);
     }
 
     private float NextRange(float min, float max)

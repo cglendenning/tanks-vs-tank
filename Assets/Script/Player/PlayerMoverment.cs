@@ -303,7 +303,7 @@ public class PlayerMoverment : MonoBehaviour
             _movment = safeMovement + Vector3.ProjectOnPlane(remainingMovement, wallHit.normal);
         }
 
-        var nextPosition = transform.position + _movment;
+        var nextPosition = _playerRigidbody.position + _movment;
         if (arenaBoundsCached)
         {
             var col = playerCollider != null ? playerCollider : GetComponent<Collider>();

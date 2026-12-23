@@ -77,6 +77,7 @@ public static class TreadShredTankLook
             EnsureKeyLight(layer);
 
         TreadShredTankTracks.Attach(tank, parts, layer);
+        TreadShredTreads.NotifyTankSpawned(tank.transform);
 
         var shadow = TreadShredDecal.Create(ShadowName, TreadShredDecal.Disc, new Color(0f, 0f, 0f, ShadowStrength));
         if (shadow == null)

@@ -33,6 +33,8 @@ public class MoveEnemy : MonoBehaviour
     {
         TreadShredTankLook.Apply(gameObject);
         rb = GetComponent<Rigidbody>();
+        if (rb != null)
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
         body = transform.childCount > 1 ? transform.GetChild(1) : null;
         indexdir = 9;
         InvokeRepeating(nameof(RandomDir), 1f, 3f);

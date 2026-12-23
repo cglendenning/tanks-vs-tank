@@ -399,6 +399,7 @@ public static class ProjectileImpact
             {
                 defaultConstraints = body.constraints;
                 defaultUseGravity = body.useGravity;
+                body.interpolation = RigidbodyInterpolation.Interpolate;
             }
             hasEnemyBullet = GetComponent<EnemyBullet>() != null;
             bulletComponent = GetComponent<Bullet>();
@@ -413,6 +414,8 @@ public static class ProjectileImpact
                 for (var i = 0; i < childBullets.Length; i++)
                 {
                     var state = new TripleChildState(childBullets[i]);
+                    if (state.Body != null)
+                        state.Body.interpolation = RigidbodyInterpolation.Interpolate;
                     tripleChildren[i] = state;
                     var marker = state.Go.AddComponent<PooledTripleChild>();
                     marker.Initialize(this, state.Body, state.Trails);
@@ -469,6 +472,8 @@ public static class ProjectileImpact
             {
                 body.constraints = defaultConstraints;
                 body.useGravity = defaultUseGravity;
+                body.position = position;
+                body.rotation = rotation;
                 ZeroBody(body);
             }
 
