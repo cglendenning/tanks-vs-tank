@@ -14,8 +14,8 @@ against the build before every submission. Lines marked (iOS) appear only on the
 
 ## What's new (2.0.5)
 
-- **App Store What's New:** Tread Shred 2.0.5 elevates the battlefield across all 8 climates with photorealistic wind-swaying shrubs and living grass patches, 8 photogrammetry terrains (from cracked Mojave earth and wind-rippled golden dunes to alpine slate and volcanic ash), visible animated 3D caterpillar treads and road wheels on every tank, fading dirt tread tracks and soil kick-up puffs as tanks maneuver, and realistic incandescent shell tracers.
-- **Google Play release notes:** Photorealistic climate-specific flora and living grass, 8 photogrammetry terrains, visible animated 3D tank treads and road wheels, fading dirt tread tracks with soil kick-up, and realistic incandescent shell tracers.
+- **App Store What's New:** Tread Shred 2.0.5 elevates every battlefield across all 8 climates with photorealistic rocky horizon hills, grounded wind-swaying desert and alpine flora, luminous moonlit and starlit night missions, 8 photogrammetry terrains, visible animated 3D caterpillar treads and road wheels on every tank, fading dirt tread tracks and soil kick-up puffs as tanks maneuver, realistic incandescent shell tracers, and smoother 60 FPS interpolated motion.
+- **Google Play release notes:** Photorealistic rocky hills, grounded climate-specific flora, luminous moonlit and starlit night missions, 8 photogrammetry terrains, visible animated 3D tank treads, fading dirt tread tracks with soil kick-up, realistic incandescent tracers, and smoother 60 FPS combat motion.
 
 ## Description
 
