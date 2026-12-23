@@ -367,7 +367,9 @@ public static class ProjectileImpact
         private Bullet bulletComponent;
         private BulletFind bulletFindComponent;
         private BulletRed bulletRedComponent;
+        private BulletVong bulletVongComponent;
         private DestroyBullet3 destroyBullet3Component;
+        private bool usePhysicsInterpolation;
         private TripleChildState[] tripleChildren;
         private bool released;
         private bool hasLifetime;
@@ -395,17 +397,22 @@ public static class ProjectileImpact
                 defaultAgentSpeed = navAgent.speed;
                 defaultNavAgentEnabled = navAgent.enabled;
             }
-            if (body != null)
-            {
-                defaultConstraints = body.constraints;
-                defaultUseGravity = body.useGravity;
-                body.interpolation = RigidbodyInterpolation.Interpolate;
-            }
             hasEnemyBullet = GetComponent<EnemyBullet>() != null;
             bulletComponent = GetComponent<Bullet>();
             bulletFindComponent = GetComponent<BulletFind>();
             bulletRedComponent = GetComponent<BulletRed>();
+            bulletVongComponent = GetComponent<BulletVong>();
             destroyBullet3Component = GetComponent<DestroyBullet3>();
+
+            if (body != null)
+            {
+                defaultConstraints = body.constraints;
+                defaultUseGravity = body.useGravity;
+                usePhysicsInterpolation = navAgent == null && bulletFindComponent == null && bulletVongComponent == null && !body.isKinematic;
+                body.interpolation = usePhysicsInterpolation
+                    ? RigidbodyInterpolation.Interpolate
+                    : RigidbodyInterpolation.None;
+            }
 
             var childBullets = GetComponentsInChildren<Bullet3>(true);
             if (childBullets.Length > 0 && GetComponent<Bullet3>() == null)
@@ -414,7 +421,7 @@ public static class ProjectileImpact
                 for (var i = 0; i < childBullets.Length; i++)
                 {
                     var state = new TripleChildState(childBullets[i]);
-                    if (state.Body != null)
+                    if (state.Body != null && !state.Body.isKinematic)
                         state.Body.interpolation = RigidbodyInterpolation.Interpolate;
                     tripleChildren[i] = state;
                     var marker = state.Go.AddComponent<PooledTripleChild>();
@@ -442,6 +449,9 @@ public static class ProjectileImpact
             hasLifetime = false;
             enabled = false;
 
+            if (body != null && usePhysicsInterpolation)
+                body.interpolation = RigidbodyInterpolation.None;
+
             transform.SetPositionAndRotation(position, rotation);
 
             if (bulletComponent != null)
@@ -458,6 +468,8 @@ public static class ProjectileImpact
                     var child = tripleChildren[i];
                     if (child.Go == null)
                         continue;
+                    if (child.Body != null)
+                        child.Body.interpolation = RigidbodyInterpolation.None;
                     child.Transform.localPosition = child.LocalPosition;
                     child.Transform.localRotation = child.LocalRotation;
                     child.Transform.localScale = child.LocalScale;
@@ -472,8 +484,12 @@ public static class ProjectileImpact
             {
                 body.constraints = defaultConstraints;
                 body.useGravity = defaultUseGravity;
-                body.position = position;
-                body.rotation = rotation;
+                if (usePhysicsInterpolation)
+                {
+                    body.position = position;
+                    body.rotation = rotation;
+                    body.interpolation = RigidbodyInterpolation.Interpolate;
+                }
                 ZeroBody(body);
             }
 
@@ -492,6 +508,12 @@ public static class ProjectileImpact
                 for (var i = 0; i < tripleChildren.Length; i++)
                 {
                     var child = tripleChildren[i];
+                    if (child.Body != null && !child.Body.isKinematic)
+                    {
+                        child.Body.position = child.Transform.position;
+                        child.Body.rotation = child.Transform.rotation;
+                        child.Body.interpolation = RigidbodyInterpolation.Interpolate;
+                    }
                     if (child.Bullet != null)
                         child.Bullet.Launch();
                 }

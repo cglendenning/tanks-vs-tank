@@ -97,6 +97,8 @@ public class MoveEnemy : MonoBehaviour
     {
         rb.linearVelocity = Vector3.zero;
         agent.enabled = false;
+        if (rb != null)
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
         indexdir = Random.Range(0, ratetruyduoi);
         ApplyDirectionIndex(indexdir);
     }
@@ -151,6 +153,8 @@ public class MoveEnemy : MonoBehaviour
                 Dir = DirectionRandom.idel;
                 break;
             default:
+                if (rb != null)
+                    rb.interpolation = RigidbodyInterpolation.None;
                 agent.enabled = true;
                 nextRepathTime = 0f;
                 Dir = DirectionRandom.tuantra;

@@ -59,6 +59,8 @@ public static class TreadShredTankLook
 
     public static void Apply(GameObject tank)
     {
+        if (tank != null)
+            TreadShredTreads.NotifyTankSpawned(tank.transform);
         var parts = ModelParts(tank);
         if (parts.Count == 0 || tank.transform.Find(ShadowName) != null)
             return;
@@ -77,7 +79,6 @@ public static class TreadShredTankLook
             EnsureKeyLight(layer);
 
         TreadShredTankTracks.Attach(tank, parts, layer);
-        TreadShredTreads.NotifyTankSpawned(tank.transform);
 
         var shadow = TreadShredDecal.Create(ShadowName, TreadShredDecal.Disc, new Color(0f, 0f, 0f, ShadowStrength));
         if (shadow == null)

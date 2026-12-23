@@ -144,7 +144,12 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        PendingTanks.Clear();
+        for (var i = PendingTanks.Count - 1; i >= 0; i--)
+        {
+            var t = PendingTanks[i];
+            if (t == null || t.gameObject.scene != scene)
+                PendingTanks.RemoveAt(i);
+        }
         TryAttachToScene(scene);
     }
 
