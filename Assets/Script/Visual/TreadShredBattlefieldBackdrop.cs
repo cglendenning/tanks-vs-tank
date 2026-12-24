@@ -432,6 +432,14 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         return mission >= 1 && mission <= ProgressionRules.MissionCount;
     }
 
+    public static bool IsNightScene(string sceneName)
+    {
+        if (!TryParseMission(sceneName, out var mission))
+            return false;
+        var tod = TimeOfDayForMission(mission);
+        return tod == TimeOfDay.MoonlitNight || tod == TimeOfDay.StarlitNight;
+    }
+
     private static TimeOfDay TimeOfDayForMission(int mission)
     {
         var slot = (mission - 1) % 4;

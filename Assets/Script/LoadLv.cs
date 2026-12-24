@@ -149,11 +149,13 @@ public class LoadLv : MonoBehaviour {
 
     public void OpenLeaderboard()
     {
+        TreadShredUiFeedback.PlayButtonTap();
         TreadShredLeaderboardPanel.OpenFrom(TreadShredUi.FindFont(PanelStart));
     }
 
     public void Upgrades()
     {
+        TreadShredUiFeedback.PlayButtonTap();
         TreadShredUpgradePanel.Show(TreadShredUi.FindFont(PanelStart));
     }
 
@@ -170,6 +172,7 @@ public class LoadLv : MonoBehaviour {
 
     public void Choose()
     {
+        TreadShredUiFeedback.PlayButtonTap();
         if (PanelStart.activeInHierarchy)
         {
             PanelStart.SetActive(false);
@@ -191,6 +194,7 @@ public class LoadLv : MonoBehaviour {
 
     public void Option()
     {
+        TreadShredUiFeedback.PlayButtonTap();
         if (settingsPanel == null)
             settingsPanel = TreadShredSettingsPanel.Show(this, TreadShredUi.FindFont(PanelStart));
     }

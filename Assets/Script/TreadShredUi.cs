@@ -101,7 +101,11 @@ public static class TreadShredUi
         button.targetGraphic = rect.GetComponent<Image>();
         rect.GetComponent<Outline>().effectDistance = new Vector2(3f, 3f);
         StyleStandard(button);
-        button.onClick.AddListener(action);
+        button.onClick.AddListener(() =>
+        {
+            action?.Invoke();
+            TreadShredUiFeedback.PlayButtonTap();
+        });
 
         var text = CreateText(label, rect, Vector2.zero, size - new Vector2(18f, 10f), fontSize, font);
         text.color = Color.white;

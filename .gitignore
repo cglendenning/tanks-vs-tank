@@ -57,3 +57,6 @@ Assets/Plugins/Android/FirebaseApp.androidlib/res/values/google-services.xml.met
 # Scenes a PlayMode run creates and removes; one left behind by a stopped run is never committed.
 /Assets/InitTestScene*.unity
 /Assets/InitTestScene*.unity.meta
+
+# Local OAuth and publishing credentials; never committed because this repository is public.
+/keys/

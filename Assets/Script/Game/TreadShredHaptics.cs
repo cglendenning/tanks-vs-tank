@@ -14,6 +14,7 @@ public static class TreadShredHaptics
     private static bool hasAmplitudeControl;
     private static AndroidJavaObject hitEffect;
     private static AndroidJavaObject killEffect;
+    private static AndroidJavaObject tapEffect;
 #endif
 
     private static bool? supported;
@@ -63,6 +64,7 @@ public static class TreadShredHaptics
                 {
                     hitEffect = CreateEffect(effects, HapticPulse.Hit);
                     killEffect = CreateEffect(effects, HapticPulse.Kill);
+                    tapEffect = CreateEffect(effects, HapticPulse.Tap);
                 }
             }
             return true;
@@ -96,7 +98,13 @@ public static class TreadShredHaptics
             vibrator.Call("vibrate", HapticsRules.AndroidMilliseconds(pulse));
             return;
         }
-        var effect = pulse == HapticPulse.Kill ? killEffect : hitEffect;
+        AndroidJavaObject effect;
+        if (pulse == HapticPulse.Kill)
+            effect = killEffect;
+        else if (pulse == HapticPulse.Tap)
+            effect = tapEffect;
+        else
+            effect = hitEffect;
         if (effect != null)
             vibrator.Call("vibrate", effect);
 #endif

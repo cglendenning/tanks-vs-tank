@@ -1,0 +1,61 @@
+{
+  "store_links": {
+    "ios": "https://apps.apple.com/app/id1403763343",
+    "android": "https://play.google.com/store/apps/details?id=com.tgts.tankkvstank"
+  },
+  "cadence": {
+    "posts_per_week": 3,
+    "days": ["Tuesday", "Thursday", "Saturday"],
+    "local_time": "11:00"
+  },
+  "posts": [
+    {
+      "id": "no-ads-offline-tank-combat-15s",
+      "video": "Store/media/2.0.5/creatives/ad-15s-portrait.mp4",
+      "hook_angle": "anti-ad-fatigue-offline-buyer",
+      "title": "Zero Ads. Pure Offline Tank Combat on Mobile #Shorts",
+      "description": "Tired of 30-second ads after every level? Tread Shred is 60 FPS offline tank combat — real 3D treads, multi-stage explosions, permanent tank upgrades, and ZERO ads.\n\nPlay free:\niOS App Store: https://apps.apple.com/app/id1403763343\nGoogle Play: https://play.google.com/store/apps/details?id=com.tgts.tankkvstank\n\n#TreadShred #OfflineGames #MobileGaming #TankGame #NoAds #Shorts",
+      "tags": ["TreadShred", "offline mobile games", "no ads mobile game", "tank game", "mobile gaming", "arcade action", "iOS games", "Android games", "Shorts"]
+    },
+    {
+      "id": "60fps-power-fantasy-30s",
+      "video": "Store/media/2.0.5/creatives/ad-30s-portrait.mp4",
+      "hook_angle": "power-progression-upgrade-loop",
+      "title": "Start Weak. Upgrade Armor. Shred the Entire Squadron. #Shorts",
+      "description": "Every mission drops coins for permanent armor, firepower, and speed upgrades across 120 Recruit, Veteran, and Elite missions. Runs 60 FPS offline with zero ads.\n\nDownload free:\niOS App Store: https://apps.apple.com/app/id1403763343\nGoogle Play: https://play.google.com/store/apps/details?id=com.tgts.tankkvstank\n\n#TreadShred #TankBattle #MobileGames #OfflineGaming #ActionGames #Shorts",
+      "tags": ["TreadShred", "tank battle", "mobile action game", "offline games", "60fps mobile", "no ads", "iPhone games", "Android gaming", "Shorts"]
+    },
+    {
+      "id": "real-gameplay-no-fake-ads-15s",
+      "video": "Store/media/2.0.5/creatives/ad-15s-portrait.mp4",
+      "hook_angle": "real-gameplay-authenticity",
+      "title": "100% Real Mobile Gameplay — No Fake Ads, No Forced Ads #Shorts",
+      "description": "What you see is literally what you play. Close-quarters tank duels, realistic shockwave explosions, fading dirt tread tracks, and instant offline missions in seconds.\n\nPlay now:\niOS App Store: https://apps.apple.com/app/id1403763343\nGoogle Play: https://play.google.com/store/apps/details?id=com.tgts.tankkvstank\n\n#TreadShred #RealGameplay #TankShooter #OfflineGames #NoAds #Shorts",
+      "tags": ["TreadShred", "real gameplay", "tank shooter", "offline tank game", "no ads game", "mobile shooter", "Shorts"]
+    },
+    {
+      "id": "flight-mode-arcade-tank-30s",
+      "video": "Store/media/2.0.5/creatives/ad-30s-portrait.mp4",
+      "hook_angle": "offline-commute-flight-play",
+      "title": "Best Offline Tank Game for Flights & No Wi-Fi (Zero Ads) #Shorts",
+      "description": "No Wi-Fi needed. No sign-up. No video ads interrupting your run. 40 battlefields across 8 climates, moonlit and starlit night missions, and 3 difficulty tiers.\n\nGrab it free:\niOS App Store: https://apps.apple.com/app/id1403763343\nGoogle Play: https://play.google.com/store/apps/details?id=com.tgts.tankkvstank\n\n#TreadShred #NoWifiGames #OfflineGames #TankGame #MobileGaming #Shorts",
+      "tags": ["TreadShred", "no wifi games", "offline games iOS", "offline games Android", "best offline mobile games", "tank combat", "Shorts"]
+    },
+    {
+      "id": "horizon-view-explosions-15s",
+      "video": "Store/media/2.0.5/creatives/ad-15s-portrait.mp4",
+      "hook_angle": "cinematic-visual-showcase",
+      "title": "Multi-Stage Tank Cook-Offs & 60 FPS Combat on Your Phone #Shorts",
+      "description": "Switch between Horizon, Angled, and Classic camera views as you tear through enemy armor with cannons, triple-shot, arc mortars, and homing seekers. Zero ads.\n\nPlay free:\niOS App Store: https://apps.apple.com/app/id1403763343\nGoogle Play: https://play.google.com/store/apps/details?id=com.tgts.tankkvstank\n\n#TreadShred #TankExplosions #IndieGame #MobileGameDev #OfflineGames #Shorts",
+      "tags": ["TreadShred", "indie mobile game", "tank explosions", "60fps gaming", "offline action", "Unity mobile", "Shorts"]
+    },
+    {
+      "id": "elite-tier-challenge-30s",
+      "video": "Store/media/2.0.5/creatives/ad-30s-portrait.mp4",
+      "hook_angle": "hardcore-leaderboard-skill",
+      "title": "Can You Clear All 120 Missions Through Elite Tier? #Shorts",
+      "description": "Recruit is just the warm-up. Veteran adds flanking waves and volley fire. Elite triples enemy armor and leads your movement. Climb Game Center & Google Play leaderboards — zero ads.\n\nDownload free:\niOS App Store: https://apps.apple.com/app/id1403763343\nGoogle Play: https://play.google.com/store/apps/details?id=com.tgts.tankkvstank\n\n#TreadShred #ArcadeChallenge #TankGame #OfflineGames #NoAds #Shorts",
+      "tags": ["TreadShred", "hardcore mobile game", "tank arcade", "leaderboard game", "offline shooter", "no ads", "Shorts"]
+    }
+  ]
+}

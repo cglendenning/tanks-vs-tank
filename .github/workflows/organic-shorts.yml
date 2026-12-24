@@ -1,0 +1,52 @@
+name: Organic YouTube Shorts Cadence
+
+on:
+  schedule:
+    - cron: '0 18 * * 2,4,6'
+  workflow_dispatch:
+    inputs:
+      post_id:
+        description: Optional specific post id from scripts/organic-queue.json
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  publish-short:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Publish next organic Short
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          ORGANIC_WEBHOOK_URL: ${{ secrets.ORGANIC_WEBHOOK_URL }}
+        run: |
+          ARGS="--target youtube"
+          if [ -n "$ORGANIC_WEBHOOK_URL" ]; then
+            ARGS="--target all"
+          fi
+          if [ -n "${{ github.event.inputs.post_id }}" ]; then
+            ARGS="$ARGS --post-id ${{ github.event.inputs.post_id }}"
+          fi
+          python3 scripts/publish-organic.py $ARGS
+
+      - name: Commit updated organic publish history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/organic-history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: record automated organic Short publish"
+            git push
+          fi

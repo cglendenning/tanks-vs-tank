@@ -3,7 +3,8 @@ namespace TreadShred.Progression
     public enum HapticPulse
     {
         Hit = 0,
-        Kill = 1
+        Kill = 1,
+        Tap = 2
     }
 
     public static class HapticsRules
@@ -24,12 +25,20 @@ namespace TreadShred.Progression
 
         public static long AndroidMilliseconds(HapticPulse pulse)
         {
-            return pulse == HapticPulse.Kill ? 80 : 40;
+            if (pulse == HapticPulse.Kill)
+                return 80;
+            if (pulse == HapticPulse.Tap)
+                return 16;
+            return 40;
         }
 
         public static int AndroidAmplitude(HapticPulse pulse)
         {
-            return pulse == HapticPulse.Kill ? 255 : 150;
+            if (pulse == HapticPulse.Kill)
+                return 255;
+            if (pulse == HapticPulse.Tap)
+                return 110;
+            return 150;
         }
     }
 }
