@@ -89,18 +89,15 @@ public abstract class TreadShredStackOffer : MonoBehaviour
                 font, Buy);
             TreadShredUi.StylePrimary(buyButton);
             TreadShredUi.ShrinkToFit(buyButton.GetComponentInChildren<Text>(), 28);
-            Hide(buyButton.gameObject);
         }
         else
         {
             var drive = TreadShredUi.CreateButton(WarChest.TestDriveButton, panel, new Vector2(-345f, -300f), new Vector2(660f, 110f),
                 40, font, StartDrive);
             TreadShredUi.StylePrimary(drive);
-            Hide(drive.gameObject);
             buyButton = TreadShredUi.CreateButton(Stack.BuyButton(price), panel, new Vector2(345f, -300f), new Vector2(660f, 110f), 34,
                 font, Buy);
             TreadShredUi.ShrinkToFit(buyButton.GetComponentInChildren<Text>(), 24);
-            Hide(buyButton.gameObject);
         }
         statusText = TreadShredUi.CreateText(string.Empty, panel, new Vector2(0f, -375f), new Vector2(1400f, 30f), 24, font);
         statusText.color = TreadShredUi.DetailColor;
@@ -201,14 +198,26 @@ public abstract class TreadShredStackOffer : MonoBehaviour
 
 public sealed class TreadShredWarChestOffer : TreadShredStackOffer
 {
-    public static bool ShownThisSession { get; set; }
+    private static bool shownThisSession;
+
+    public static bool ShownThisSession
+    {
+        get => shownThisSession;
+        set
+        {
+            shownThisSession = value;
+            if (!value)
+                OfferPacingRules.ProactiveShownThisSession = false;
+        }
+    }
 
     public static bool ShowAfterLoss(Font font)
     {
-        if (!WarChest.OpensAfterLoss(TreadShredAskFreeStart.MissionAskFree, ShownThisSession, TreadShredStore.Ensure().WarChestOnSale,
+        if (!WarChest.OpensAfterLoss(TreadShredAskFreeStart.MissionAskFree, ShownThisSession || OfferPacingRules.ProactiveShownThisSession, TreadShredStore.Ensure().WarChestOnSale,
                 FindFirstObjectByType<TreadShredWarChestOffer>() != null))
             return false;
         ShownThisSession = true;
+        OfferPacingRules.ProactiveShownThisSession = true;
         var root = TreadShredUi.CreateOverlay("TreadShredWarChestOffer", 110);
         root.gameObject.AddComponent<TreadShredWarChestOffer>().Build(root, font, WarChest.Subtitle, true);
         return true;

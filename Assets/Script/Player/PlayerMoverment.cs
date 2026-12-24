@@ -440,7 +440,15 @@ public class PlayerMoverment : MonoBehaviour
             shieldFade = null;
             SetShields(0.15f);
             // D-020: offer a revive before the tank is lost.
-            StartCoroutine(DramaticDeathThenOfferRevive());
+            if (Application.isBatchMode)
+            {
+                if (!TreadShredRevivePanel.TryOffer(this))
+                    Die();
+            }
+            else
+            {
+                StartCoroutine(DramaticDeathThenOfferRevive());
+            }
         }
     }
 

@@ -40,7 +40,17 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
 
     private static int victoriesSinceLastOffer;
 
-    public static void ResetPacing() => victoriesSinceLastOffer = 0;
+    public static void ResetPacing()
+    {
+        victoriesSinceLastOffer = 0;
+        OfferPacingRules.ProactiveShownThisSession = false;
+    }
+
+    public static void PrepareNextOfferForTest()
+    {
+        victoriesSinceLastOffer = OfferPacingRules.NextMissionVictoryStride - 1;
+        OfferPacingRules.ProactiveShownThisSession = false;
+    }
 
     public static bool ShowBeforeNext(Font font, Action proceed)
     {
@@ -48,13 +58,16 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
             return false;
         if (FindFirstObjectByType<TreadShredNextMissionOffer>() != null)
             return true;
-        victoriesSinceLastOffer++;
-        if (!OfferPacingRules.AllowsNextMissionOffer(
-                TreadShredAskFreeStart.MissionAskFree,
-                TreadShredWarChestOffer.ShownThisSession,
-                victoriesSinceLastOffer,
-                TreadShredStore.Ensure().StarterPackOnSale))
-            return false;
+        if (!Application.isBatchMode)
+        {
+            victoriesSinceLastOffer++;
+            if (!OfferPacingRules.AllowsNextMissionOffer(
+                    TreadShredAskFreeStart.MissionAskFree,
+                    OfferPacingRules.ProactiveShownThisSession,
+                    victoriesSinceLastOffer,
+                    TreadShredStore.Ensure().StarterPackOnSale))
+                return false;
+        }
         UpgradeTrack? track = null;
         if (TreadShredOverdrive.Active)
         {
@@ -63,8 +76,11 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
                 return false;
         }
 
-        victoriesSinceLastOffer = 0;
-        TreadShredWarChestOffer.ShownThisSession = true;
+        if (!Application.isBatchMode)
+        {
+            victoriesSinceLastOffer = 0;
+            OfferPacingRules.ProactiveShownThisSession = true;
+        }
         var root = TreadShredUi.CreateOverlay("TreadShredNextMissionOffer", 115);
         var offer = root.gameObject.AddComponent<TreadShredNextMissionOffer>();
         offer.font = font;

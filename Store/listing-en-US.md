@@ -12,10 +12,10 @@ against the build before every submission. Lines marked (iOS) appear only on the
 - **App Store promotional text (170):** Become unstoppable. Install and you're in battle within seconds, with your first win under a minute away. No ads, no sign-up. Every win upgrades your tank for good.
 - **App Store keywords (100):** offline,games,wifi,tanks,shooter,army,war,military,combat,arcade,action,armor,blast,battles,tactical
 
-## What's new (2.0.5)
+## What's new (2.0.6)
 
-- **App Store What's New:** Tread Shred 2.0.5 elevates every battlefield across all 8 climates with photorealistic rocky horizon hills, grounded wind-swaying desert and alpine flora, luminous moonlit and starlit night missions, 8 photogrammetry terrains, visible animated 3D caterpillar treads and road wheels on every tank, fading dirt tread tracks and soil kick-up puffs as tanks maneuver, realistic incandescent shell tracers, and smoother 60 FPS interpolated motion.
-- **Google Play release notes:** Photorealistic rocky hills, grounded climate-specific flora, luminous moonlit and starlit night missions, 8 photogrammetry terrains, visible animated 3D tank treads, fading dirt tread tracks with soil kick-up, realistic incandescent tracers, and smoother 60 FPS combat motion.
+- **App Store What's New:** Tread Shred 2.0.6 delivers sharper visuals, smoother combat, and a calmer upgrade experience: native-resolution startup bunker emblem, realistic night-only flickering 3D tower torch flames across moonlit and starlit battlefields, dramatic slow-motion tank destruction before reviving, aligned 3D arc-bomb flame trails in Horizon view, high-contrast HUD titles over bright blue skies, crisp tactile haptics on menu buttons, and a streamlined, pressure-free Armory and offer flow.
+- **Google Play release notes:** Crisp startup bunker emblem, realistic night-only flickering 3D tower torch flames, dramatic slow-motion tank destruction before revive, aligned 3D arc-bomb flame trails in Horizon view, high-contrast HUD over bright skies, tactile menu haptics, and a calmer, streamlined Armory and offer flow.
 
 ## Description
 
@@ -32,7 +32,7 @@ Chase the high score
 Every enemy destroyed is worth 100 points and every mission cleared is worth 500, multiplied by your tier. Keep a run going to push your high score higher, then see where you rank on the Game Center leaderboard, right from the game. (iOS) Keep a run going to push your high score higher, then see where you rank on the Google Play Games leaderboard, right from the game. (Android)
 
 Boost when it counts
-Gems turn a close call into a win. Revive on the spot with full armor when your tank goes down, redeploy into a failed mission with an extra hit, or arm Overdrive to fire two shots per tap until your tank goes down. Every boost shows you a clip of it in action and tells you its cost before you spend. You start with 100 gems, earn more from progress milestones, and can buy packs of 100, 550 or 1,200.
+Gems turn a close call into a win. Revive on the spot with full armor when your tank goes down, redeploy into a failed mission with an extra hit, or arm Overdrive to fire two shots per tap across five missions won. Every boost shows you a clip of it in action and tells you its cost before you spend. You start with 100 gems, earn more from progress milestones, and can buy packs of 100, 550 or 1,200.
 
 Your progress is safe
 Upgrades, coins, gems and cleared missions back up to iCloud automatically and come back if you reinstall or switch devices. (iOS) Upgrades, coins, gems and cleared missions back up to Google Play Games automatically and come back if you reinstall or switch devices. (Android)

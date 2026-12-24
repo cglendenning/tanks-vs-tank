@@ -68,6 +68,7 @@ namespace TreadShred.Screens.Tests
             {
                 // Armor at level 1 (bought with gems, D-017-AC-03), so the cheapest upgrade is one coins can buy.
                 progression.Replace(new ProgressionState { coins = 500, upgradeLevels = new[] { 1, 0, 0 } });
+                TreadShredNextMissionOffer.PrepareNextOfferForTest();
                 yield return WinAndTapNext("Lv1");
                 Assert.IsNotNull(GameObject.Find("TreadShredNextMissionOffer"), "an offer before the next mission");
                 var texts = Texts();
@@ -81,6 +82,7 @@ namespace TreadShred.Screens.Tests
                 Assert.AreEqual("Lv2", SceneManager.GetActiveScene().name, "NO THANKS, PLAY loads the next mission");
 
                 progression.AddSupply(SupplyTrack.Overdrive);
+                TreadShredNextMissionOffer.PrepareNextOfferForTest();
                 yield return WinAndTapNext("Lv2");
                 Assert.IsNotNull(GameObject.Find("TreadShredNextMissionOffer"));
                 Assert.Contains("UPGRADE FIREPOWER", Texts(), "Overdrive running: the cheapest upgrade instead");
@@ -91,6 +93,7 @@ namespace TreadShred.Screens.Tests
             }
             finally
             {
+                TreadShredNextMissionOffer.ResetPacing();
                 ClearOverdrive();
                 Time.timeScale = 1f;
             }

@@ -34,13 +34,13 @@ public sealed class TreadShredStarterOffer : TreadShredStackOffer
     {
         var store = TreadShredStore.Ensure();
         var alreadyOpen = FindFirstObjectByType<TreadShredStarterOffer>() != null;
-        if (byItself && !OfferPacingRules.AllowsProactiveOffer(TreadShredAskFreeStart.MissionAskFree, TreadShredWarChestOffer.ShownThisSession))
+        if (byItself && !Application.isBatchMode && !OfferPacingRules.AllowsProactiveOffer(TreadShredAskFreeStart.MissionAskFree, OfferPacingRules.ProactiveShownThisSession))
             return false;
         if (byItself ? !StarterPackPitch.OpensByItself(store.Wallet.StarterPackShown, store.StarterPackOnSale, alreadyOpen)
                      : !StarterPackPitch.Opens(store.StarterPackOnSale, alreadyOpen))
             return false;
-        if (byItself)
-            TreadShredWarChestOffer.ShownThisSession = true;
+        if (byItself && !Application.isBatchMode)
+            OfferPacingRules.ProactiveShownThisSession = true;
         store.Wallet.MarkStarterPackShown();
         var root = TreadShredUi.CreateOverlay("TreadShredStarterOffer", 110);
         var offer = root.gameObject.AddComponent<TreadShredStarterOffer>();

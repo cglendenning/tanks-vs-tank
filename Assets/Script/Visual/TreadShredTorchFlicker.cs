@@ -156,7 +156,9 @@ public sealed class TreadShredTorchFlicker : MonoBehaviour
         flameObj.transform.SetParent(flameRoot, false);
         flameObj.transform.localPosition = new Vector3(0f, 0.28f, 0f);
         var ps = flameObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
+        main.playOnAwake = false;
         main.duration = 2f;
         main.loop = true;
         main.prewarm = true;
@@ -220,12 +222,15 @@ public sealed class TreadShredTorchFlicker : MonoBehaviour
         psRenderer.sharedMaterial = sharedFlameMaterial;
         psRenderer.shadowCastingMode = ShadowCastingMode.Off;
         psRenderer.receiveShadows = false;
+        ps.Play();
 
         var emberObj = new GameObject("RisingEmbers");
         emberObj.transform.SetParent(flameRoot, false);
         emberObj.transform.localPosition = new Vector3(0f, 0.48f, 0f);
         var eps = emberObj.AddComponent<ParticleSystem>();
+        eps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var emain = eps.main;
+        emain.playOnAwake = false;
         emain.duration = 2f;
         emain.loop = true;
         emain.prewarm = true;
@@ -275,6 +280,7 @@ public sealed class TreadShredTorchFlicker : MonoBehaviour
         epsRenderer.sharedMaterial = sharedGlowMaterial;
         epsRenderer.shadowCastingMode = ShadowCastingMode.Off;
         epsRenderer.receiveShadows = false;
+        eps.Play();
 
         var haloObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
         haloObj.name = "FlameAura";

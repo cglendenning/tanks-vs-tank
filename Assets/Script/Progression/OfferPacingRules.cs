@@ -6,6 +6,8 @@ namespace TreadShred.Progression
 
         public static bool CanDismissImmediately => true;
 
+        public static bool ProactiveShownThisSession { get; set; }
+
         public static bool AllowsProactiveOffer(bool askFree, bool proactiveShownThisSession)
         {
             return !askFree && !proactiveShownThisSession;
