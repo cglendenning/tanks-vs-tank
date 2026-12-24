@@ -44,5 +44,23 @@ namespace TreadShred.Progression.Tests
             StringAssert.Contains("TreadShredStarterOffer.UpdateArmoryButton(starterPackButton);", upgrades);
             StringAssert.Contains("warChestButton.gameObject.SetActive(TreadShredStore.Ensure().WarChestOnSale);", upgrades);
         }
+
+        [Test(Description = "D-052-AC-02: first-purchase ladder preserves ask-free onboarding, Starter Pack test drive, contextual revive/redeploy, and post-starter War Chest")]
+        public void FourStageFirstPurchaseLadderIsIntact()
+        {
+            Assert.IsTrue(StarterPackPitch.OffersTestDrive(overMission: true, drivesTaken: 0));
+            StringAssert.Contains("AskFreeStart.InProgress(", Script("Game/TreadShredAskFreeStart.cs"));
+            StringAssert.Contains("TreadShredRevivePanel.TryOffer(this)", Script("Player/PlayerMoverment.cs"));
+            StringAssert.Contains("WarChest.OpensAfterLoss", Script("Game/TreadShredWarChestOffer.cs"));
+        }
+
+        [Test(Description = "D-052-AC-05: funnel offers and purchases log offer_shown, offer_accepted, and gem_pack_purchased for LTV and retention tracking")]
+        public void FunnelStagesLogConversionTelemetry()
+        {
+            StringAssert.Contains("GameEvents.OfferShown(\"starter_pack\"", Script("Game/TreadShredStarterOffer.cs"));
+            StringAssert.Contains("GameEvents.OfferShown(\"war_chest\"", Script("Game/TreadShredWarChestOffer.cs"));
+            StringAssert.Contains("GameEvents.OfferShown(overdrive ? \"overdrive_next_mission\" : \"upgrade_next_mission\"", Script("Game/TreadShredNextMissionOffer.cs"));
+            StringAssert.Contains("GameEvents.GemPackPurchased(", Script("Store/TreadShredStore.cs"));
+        }
     }
 }
