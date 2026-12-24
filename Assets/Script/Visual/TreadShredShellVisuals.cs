@@ -99,11 +99,13 @@ public static class TreadShredShellVisuals
             Mathf.Abs(parentScale.y) > 0.001f ? 1f / parentScale.y : 1f,
             Mathf.Abs(parentScale.z) > 0.001f ? 1f / parentScale.z : 1f);
 
-        var hasOffsetShellMesh = !movesAlongUp && projectile.transform.Find("Bullet2") != null;
-        var tailOffsetWorld = movesAlongUp
-            ? new Vector3(0f, -0.35f, 0f)
-            : new Vector3(0f, 0f, hasOffsetShellMesh ? -0.96f : -0.35f);
-        var tailOffsetLocal = Vector3.Scale(tailOffsetWorld, invScale);
+        var meshCenterWorld = ResolveVisualCenterWorld(projectile);
+        var centerLocal = projectile.transform.InverseTransformPoint(meshCenterWorld);
+        var isArcBomb = projectile.GetComponent<BulletVong>() != null || projectile.CompareTag("bulletorgane");
+        var tailShiftWorld = isArcBomb
+            ? Vector3.zero
+            : (movesAlongUp ? new Vector3(0f, -0.18f, 0f) : new Vector3(0f, 0f, -0.18f));
+        var tailOffsetLocal = centerLocal + Vector3.Scale(tailShiftWorld, invScale);
 
         var spearMesh = movesAlongUp
             ? (isEnemy ? enemyUpSpearMesh : playerUpSpearMesh)
@@ -127,6 +129,46 @@ public static class TreadShredShellVisuals
             invScale,
             spearMesh,
             isEnemy ? enemyTracerMaterial : playerTracerMaterial);
+    }
+
+    public static void AlignArcTrail(GameObject shellRoot, Vector3 localVelocity)
+    {
+        if (shellRoot == null || localVelocity.sqrMagnitude < 0.0001f)
+            return;
+
+        var aim = Quaternion.LookRotation(localVelocity.normalized, Vector3.up);
+        var spear = shellRoot.transform.Find(SpearChildName);
+        if (spear != null)
+            spear.localRotation = aim;
+        var smoke = shellRoot.transform.Find(SmokeChildName);
+        if (smoke != null)
+            smoke.localRotation = aim;
+    }
+
+    private static Vector3 ResolveVisualCenterWorld(GameObject projectile)
+    {
+        var renderers = projectile.GetComponentsInChildren<MeshRenderer>(true);
+        var hasBounds = false;
+        Bounds combined = default;
+        for (var i = 0; i < renderers.Length; i++)
+        {
+            var r = renderers[i];
+            if (r == null || !r.enabled)
+                continue;
+            var childName = r.gameObject.name;
+            if (childName == SpearChildName || childName == SmokeChildName)
+                continue;
+            if (!hasBounds)
+            {
+                combined = r.bounds;
+                hasBounds = true;
+            }
+            else
+            {
+                combined.Encapsulate(r.bounds);
+            }
+        }
+        return hasBounds ? combined.center : projectile.transform.position;
     }
 
     private static void EnsureMeshChild(

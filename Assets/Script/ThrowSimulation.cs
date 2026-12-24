@@ -72,12 +72,15 @@ public class ThrowSimulation : MonoBehaviour
         var flightDuration = targetDistance / vx;
 
         shell.transform.rotation = Quaternion.LookRotation(Target.position - shell.transform.position);
+        TreadShredShellVisuals.AlignArcTrail(shell, new Vector3(0f, vy, vx));
 
         var elapsed = 0f;
         while (elapsed < flightDuration && pooledShell.IsAlive(generation))
         {
             var dt = Time.deltaTime;
-            shell.transform.Translate(0f, (vy - gravity * elapsed) * dt, vx * dt);
+            var currentVy = vy - gravity * elapsed;
+            shell.transform.Translate(0f, currentVy * dt, vx * dt);
+            TreadShredShellVisuals.AlignArcTrail(shell, new Vector3(0f, currentVy, vx));
             elapsed += dt;
             yield return null;
         }
