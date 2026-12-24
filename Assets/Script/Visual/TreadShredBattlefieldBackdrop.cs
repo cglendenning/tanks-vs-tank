@@ -20,8 +20,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private const float MinimumFarClip = 440f;
     private const int TerrainSectors = 108;
     private const int OuterTerrainSectors = 192;
-    private const int OuterTextureSize = 256;
-    private const int FoliageTextureSize = 256;
+    private const int OuterTextureSize = 128;
     private const int DustWispCount = 6;
     private const float DistantMpbInterval = 1f / 30f;
 
@@ -73,9 +72,8 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private static readonly Dictionary<string, Texture2D> cachedFloraResources = new Dictionary<string, Texture2D>();
     private static readonly Dictionary<string, Texture2D> cachedTerrainResources = new Dictionary<string, Texture2D>();
-    private static Texture2D cachedShrubTex;
-    private static Texture2D cachedAgaveTex;
-    private static Texture2D cachedGrassTex;
+    private static int cachedClimateGround = -1;
+    private static Texture2D cachedCliffTex;
     private static Texture2D cachedDustTex;
     private static Texture2D cachedShadowTex;
 
@@ -136,13 +134,6 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         StarlitNight = 4
     }
 
-    private enum FloraFallbackKind
-    {
-        Shrub = 0,
-        Accent = 1,
-        Grass = 2
-    }
-
     private readonly struct ClimateFloraProfile
     {
         public readonly string ShrubResource;
@@ -192,9 +183,6 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         public readonly Color MidTerrain;
         public readonly Color HillColor;
         public readonly Color StrataAccent;
-        public readonly Color ShrubBase;
-        public readonly Color AgaveBase;
-        public readonly Color GrassBase;
         public readonly float HillHeight;
         public readonly float MesaFlatness;
 
@@ -202,18 +190,12 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             Color midTerrain,
             Color hillColor,
             Color strataAccent,
-            Color shrubBase,
-            Color agaveBase,
-            Color grassBase,
             float hillHeight,
             float mesaFlatness)
         {
             MidTerrain = midTerrain;
             HillColor = hillColor;
             StrataAccent = strataAccent;
-            ShrubBase = shrubBase;
-            AgaveBase = agaveBase;
-            GrassBase = grassBase;
             HillHeight = hillHeight;
             MesaFlatness = mesaFlatness;
         }
@@ -363,9 +345,8 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         activeInstance = null;
         cachedFloraResources.Clear();
         cachedTerrainResources.Clear();
-        cachedShrubTex = null;
-        cachedAgaveTex = null;
-        cachedGrassTex = null;
+        cachedClimateGround = -1;
+        cachedCliffTex = null;
         cachedDustTex = null;
         cachedShadowTex = null;
     }
@@ -380,13 +361,28 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private static void DisposeSharedAssets()
     {
-        cachedFloraResources.Clear();
-        cachedTerrainResources.Clear();
-        DestroyStatic(ref cachedShrubTex);
-        DestroyStatic(ref cachedAgaveTex);
-        DestroyStatic(ref cachedGrassTex);
+        UnloadClimateResourceCaches();
+        cachedCliffTex = null;
         DestroyStatic(ref cachedDustTex);
         DestroyStatic(ref cachedShadowTex);
+    }
+
+    private static void UnloadClimateResourceCaches()
+    {
+        foreach (var tex in cachedFloraResources.Values)
+        {
+            if (tex != null)
+                Resources.UnloadAsset(tex);
+        }
+        cachedFloraResources.Clear();
+
+        foreach (var tex in cachedTerrainResources.Values)
+        {
+            if (tex != null)
+                Resources.UnloadAsset(tex);
+        }
+        cachedTerrainResources.Clear();
+        cachedClimateGround = -1;
     }
 
     private static void DestroyStatic<T>(ref T asset) where T : Object
@@ -450,6 +446,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         runtimeBlock = new MaterialPropertyBlock();
 
         currentGround = GroundRules.GroundFor(mission);
+        if (cachedClimateGround != -1 && cachedClimateGround != currentGround)
+            UnloadClimateResourceCaches();
+        cachedClimateGround = currentGround;
         expectedFloorTextureName = "ground-" + currentGround;
         palette = PaletteForGround(currentGround);
         timeOfDay = ConfigForTimeOfDay(TimeOfDayForMission(mission));
@@ -748,6 +747,130 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
         var outerMat = CreateAridTerrainMaterial(outerTexture);
         CreateMeshObject("BackdropTerrainOuter", outerMesh, outerMat, false);
+        BuildRockyOutcrops(outerMat);
+    }
+
+    private void BuildRockyOutcrops(Material terrainMat)
+    {
+        const int clusterCount = 24;
+        var verts = new List<Vector3>(clusterCount * 90);
+        var normals = new List<Vector3>(clusterCount * 90);
+        var uvs = new List<Vector2>(clusterCount * 90);
+        var tris = new List<int>(clusterCount * 180);
+
+        for (var c = 0; c < clusterCount; c++)
+        {
+            var angle = SampleVistaAngle();
+            var outward = Mathf.Lerp(10f, 52f, Mathf.Pow(NextFloat(), 1.12f));
+            var center = SampleFloorOutwardPoint(angle, outward);
+            var rocksInCluster = NextFloat() < 0.45f ? 3 : 2;
+            var baseRadius = NextRange(0.75f, 1.85f) * Mathf.Lerp(0.85f, 1.35f, Mathf.Clamp01((outward - 10f) / 42f));
+
+            for (var r = 0; r < rocksInCluster; r++)
+            {
+                var scale = r == 0 ? baseRadius : baseRadius * NextRange(0.38f, 0.68f);
+                var offAngle = NextRange(0f, Mathf.PI * 2f);
+                var offDist = r == 0 ? 0f : baseRadius * NextRange(0.65f, 1.35f);
+                var rx = center.x + Mathf.Cos(offAngle) * offDist;
+                var rz = center.z + Mathf.Sin(offAngle) * offDist;
+                var ry = SampleTerrainY(rx, rz) - scale * 0.24f;
+                AppendCraggyBoulder(verts, normals, uvs, tris, new Vector3(rx, ry, rz), scale, NextRange(0.42f, 0.72f), NextRange(0f, Mathf.PI * 2f));
+            }
+        }
+
+        if (verts.Count == 0)
+            return;
+
+        var mesh = new Mesh
+        {
+            name = "BackdropRockyOutcropsMesh",
+            vertices = verts.ToArray(),
+            normals = normals.ToArray(),
+            uv = uvs.ToArray(),
+            triangles = tris.ToArray()
+        };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
+        createdMeshes.Add(mesh);
+        CreateMeshObject("BackdropRockyOutcrops", mesh, terrainMat, false);
+    }
+
+    private void AppendCraggyBoulder(
+        List<Vector3> verts,
+        List<Vector3> normals,
+        List<Vector2> uvs,
+        List<int> tris,
+        Vector3 center,
+        float radiusXZ,
+        float heightRatio,
+        float yaw)
+    {
+        const int sides = 7;
+        const int rings = 3;
+        var baseVert = verts.Count;
+        var cosY = Mathf.Cos(yaw);
+        var sinY = Mathf.Sin(yaw);
+        var stretchX = NextRange(0.78f, 1.32f);
+        var stretchZ = NextRange(0.78f, 1.32f);
+        var height = radiusXZ * heightRatio;
+        var seed = NextRange(0f, 100f);
+
+        for (var ring = 0; ring <= rings; ring++)
+        {
+            var rt = (float)ring / rings;
+            var ringY = rt * height;
+            var profile = ring == 0 ? 1.06f : (ring == 1 ? 0.94f : (ring == 2 ? 0.62f : 0.14f));
+
+            for (var s = 0; s < sides; s++)
+            {
+                var a = (float)s / sides * Mathf.PI * 2f;
+                var ca = Mathf.Cos(a);
+                var sa = Mathf.Sin(a);
+                var facet = 0.76f + 0.42f * ValueNoise(ca * 2.4f + seed, sa * 2.4f + rt * 3.1f);
+                var lx = ca * radiusXZ * stretchX * profile * facet;
+                var lz = sa * radiusXZ * stretchZ * profile * facet;
+                var ly = ringY * (0.86f + 0.28f * ValueNoise(ca * 3.1f - seed, sa * 3.1f + 4.7f));
+                if (ring == 0)
+                    ly = -0.18f;
+
+                var wx = center.x + lx * cosY - lz * sinY;
+                var wz = center.z + lx * sinY + lz * cosY;
+                verts.Add(new Vector3(wx, center.y + ly, wz));
+                normals.Add(Vector3.up);
+                uvs.Add(new Vector2((float)s / sides, Mathf.Lerp(0.18f, 0.56f, rt)));
+            }
+        }
+
+        var topCenter = verts.Count;
+        verts.Add(new Vector3(center.x, center.y + height * 1.04f, center.z));
+        normals.Add(Vector3.up);
+        uvs.Add(new Vector2(0.5f, 0.58f));
+
+        for (var ring = 0; ring < rings; ring++)
+        {
+            var r0 = baseVert + ring * sides;
+            var r1 = baseVert + (ring + 1) * sides;
+            for (var s = 0; s < sides; s++)
+            {
+                var sn = (s + 1) % sides;
+                tris.Add(r0 + s);
+                tris.Add(r1 + s);
+                tris.Add(r1 + sn);
+                tris.Add(r0 + s);
+                tris.Add(r1 + sn);
+                tris.Add(r0 + sn);
+            }
+        }
+
+        var topRing = baseVert + rings * sides;
+        for (var s = 0; s < sides; s++)
+        {
+            var sn = (s + 1) % sides;
+            tris.Add(topRing + s);
+            tris.Add(topCenter);
+            tris.Add(topRing + sn);
+        }
     }
 
     private static string DetailTerrainResourceForGround(int ground)
@@ -798,9 +921,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         }
         if (mat.HasProperty(RockTexId))
         {
-            var rockTex = ResolveTerrainTexture("Terrain/hill-cliff");
-            if (rockTex != null)
-                mat.SetTexture(RockTexId, rockTex);
+            if (cachedCliffTex == null)
+                cachedCliffTex = Resources.Load<Texture2D>("Terrain/hill-cliff");
+            if (cachedCliffTex != null)
+                mat.SetTexture(RockTexId, cachedCliffTex);
         }
         if (mat.HasProperty(SandColorId))
             mat.SetColor(SandColorId, palette.MidTerrain);
@@ -1123,24 +1247,24 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var canyonNoise = ValueNoise(dirX * 6.2f + worldX * 0.006f + 5.1f, dirZ * 6.2f + worldZ * 0.006f - 3.8f);
         var canyonCarve = 1f - SmoothRange(0.60f, 0.94f, canyonNoise) * 0.44f;
 
-        var midHillRamp = SmoothRange(50f, 118f, extraDist) * (1f - SmoothRange(158f, 248f, extraDist));
-        var rawMid = Mathf.Clamp01(ridgeMacro * 0.56f + radialSpurs * 0.28f + ridgeCrag * 0.16f) * canyonCarve;
+        var midHillRamp = SmoothRange(48f, 116f, extraDist) * (1f - SmoothRange(154f, 242f, extraDist));
+        var rawMid = Mathf.Clamp01(ridgeMacro * 0.54f + radialSpurs * 0.28f + ridgeCrag * 0.18f) * canyonCarve;
         var terracedMid = ApplyMesaStep(rawMid, palette.MesaFlatness);
-        var midHills = terracedMid * palette.HillHeight * 0.42f * midHillRamp;
+        var midHills = terracedMid * palette.HillHeight * 0.44f * midHillRamp;
 
-        var farRamp = SmoothRange(112f, 242f, extraDist);
+        var farRamp = SmoothRange(118f, 248f, extraDist);
         var massifA = ValueNoise(dirX * 1.85f + terrainPhaseA * 0.5f, dirZ * 1.85f - terrainPhaseB * 0.5f);
         var massifB = ValueNoise(dirX * 3.7f - terrainPhaseB * 0.6f + 4.9f, dirZ * 3.7f + terrainPhaseA * 0.6f - 2.4f);
-        var asymEnvelope = Mathf.Lerp(0.46f, 1.24f, Mathf.Clamp01(massifA * 0.64f + massifB * 0.36f));
+        var asymEnvelope = Mathf.Lerp(0.42f, 1.32f, Mathf.Clamp01(massifA * 0.64f + massifB * 0.36f));
 
-        var sharpCrest = Mathf.Clamp01(ridgeMacro * 0.48f + ridgeCrag * 0.30f + radialSpurs * 0.22f);
-        var sharpened = Mathf.Lerp(sharpCrest, Mathf.Pow(sharpCrest, 0.82f) * 1.08f, 1f - palette.MesaFlatness * 0.65f);
-        var profiledCrest = ApplyMesaStep(Mathf.Clamp01(sharpened * canyonCarve), palette.MesaFlatness * 0.64f);
+        var sharpCrest = Mathf.Clamp01(ridgeMacro * 0.46f + ridgeCrag * 0.32f + radialSpurs * 0.22f);
+        var sharpened = Mathf.Lerp(sharpCrest, Mathf.Pow(sharpCrest, 0.78f) * 1.12f, 1f - palette.MesaFlatness * 0.62f);
+        var profiledCrest = ApplyMesaStep(Mathf.Clamp01(sharpened * canyonCarve), palette.MesaFlatness * 0.68f);
 
         var passDelta = Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, passAngle * Mathf.Rad2Deg));
-        var sunPassDip = Mathf.Lerp(0.26f, 1f, SmoothRange(10f, 38f, passDelta));
+        var sunPassDip = Mathf.Lerp(0.22f, 1f, SmoothRange(10f, 40f, passDelta));
 
-        var farMountains = profiledCrest * asymEnvelope * palette.HillHeight * 0.84f * farRamp * sunPassDip;
+        var farMountains = profiledCrest * asymEnvelope * palette.HillHeight * 0.94f * farRamp * sunPassDip;
         return floorY + baseInner + (midHills + farMountains) * southMask;
     }
 
@@ -1171,10 +1295,12 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     {
         if (flatness <= 0.01f)
             return value;
-        if (value < 0.54f)
-            return value;
-        var plateau = 0.54f + (value - 0.54f) * 0.26f;
-        return Mathf.Lerp(value, plateau, flatness);
+        var stepped = value;
+        if (stepped > 0.34f && stepped < 0.52f)
+            stepped = Mathf.Lerp(stepped, 0.34f + (stepped - 0.34f) * 0.55f, flatness * 0.65f);
+        if (stepped >= 0.56f)
+            stepped = Mathf.Lerp(stepped, 0.56f + (stepped - 0.56f) * 0.24f, flatness);
+        return stepped;
     }
 
     private static float ComputeSouthMask(float dirZ, float outwardDist)
@@ -1251,41 +1377,16 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             cachedShadowTex = BuildContactShadowTexture();
     }
 
-    private static Texture2D ResolveFloraTexture(string resourcePath, FloraFallbackKind fallbackKind, out bool usedFallback)
+    private static Texture2D ResolveFloraTexture(string resourcePath)
     {
-        if (!string.IsNullOrEmpty(resourcePath))
-        {
-            if (cachedFloraResources.TryGetValue(resourcePath, out var cached) && cached != null)
-            {
-                usedFallback = false;
-                return cached;
-            }
-            var loaded = Resources.Load<Texture2D>(resourcePath);
-            if (loaded != null)
-            {
-                cachedFloraResources[resourcePath] = loaded;
-                usedFallback = false;
-                return loaded;
-            }
-        }
-
-        usedFallback = true;
-        RegisterQuitHook();
-        switch (fallbackKind)
-        {
-            case FloraFallbackKind.Shrub:
-                if (cachedShrubTex == null)
-                    cachedShrubTex = BuildDesertShrubTexture();
-                return cachedShrubTex;
-            case FloraFallbackKind.Accent:
-                if (cachedAgaveTex == null)
-                    cachedAgaveTex = BuildDesertAgaveTexture();
-                return cachedAgaveTex;
-            default:
-                if (cachedGrassTex == null)
-                    cachedGrassTex = BuildDryGrassTexture();
-                return cachedGrassTex;
-        }
+        if (string.IsNullOrEmpty(resourcePath))
+            return null;
+        if (cachedFloraResources.TryGetValue(resourcePath, out var cached) && cached != null)
+            return cached;
+        var loaded = Resources.Load<Texture2D>(resourcePath);
+        if (loaded != null)
+            cachedFloraResources[resourcePath] = loaded;
+        return loaded;
     }
 
     private void BuildDesertFlora()
@@ -1296,9 +1397,11 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             return;
 
         var profile = FloraProfileForGround(currentGround);
-        var shrubTex = ResolveFloraTexture(profile.ShrubResource, FloraFallbackKind.Shrub, out var shrubFallback);
-        var accentTex = ResolveFloraTexture(profile.AccentResource, FloraFallbackKind.Accent, out var accentFallback);
-        var grassTex = ResolveFloraTexture(profile.GrassResource, FloraFallbackKind.Grass, out var grassFallback);
+        var shrubTex = ResolveFloraTexture(profile.ShrubResource);
+        var accentTex = ResolveFloraTexture(profile.AccentResource);
+        var grassTex = ResolveFloraTexture(profile.GrassResource);
+        if (shrubTex == null || accentTex == null || grassTex == null)
+            return;
 
         var shrubWind = profile.WindParams;
         var accentWind = new Vector4(
@@ -1314,15 +1417,15 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
         var shrubMat = CreateFoliageMaterial(
             foliageShader, "BackdropDesertShrubMat", shrubTex,
-            shrubFallback ? ScaleFallbackTint(palette.ShrubBase) : new Color(1.02f, 1.02f, 1.02f, 1f),
+            new Color(1.02f, 1.02f, 1.02f, 1f),
             0.40f, timeOfDay.FloraTranslucency, shrubWind);
         var accentMat = CreateFoliageMaterial(
             foliageShader, "BackdropDesertAgaveMat", accentTex,
-            accentFallback ? ScaleFallbackTint(palette.AgaveBase) : new Color(1.02f, 1.02f, 1.02f, 1f),
+            new Color(1.02f, 1.02f, 1.02f, 1f),
             0.40f, timeOfDay.FloraTranslucency * (profile.AccentWindScale > 0.7f ? 1.08f : 0.78f), accentWind);
         var grassMat = CreateFoliageMaterial(
             foliageShader, "BackdropDesertGrassMat", grassTex,
-            grassFallback ? ScaleFallbackTint(palette.GrassBase) : new Color(1.06f, 1.06f, 1.04f, 1f),
+            new Color(1.06f, 1.06f, 1.04f, 1f),
             0.36f, timeOfDay.FloraTranslucency * 1.28f, grassWind);
 
         var colonyCenters = new List<Vector2>(96);
@@ -1378,15 +1481,6 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         CreateCombinedFoliageObject("BackdropDesertGrass", "BackdropDesertGrassMesh", grassVerts, grassNormals, grassUvs, grassCols, grassTris, grassMat);
     }
 
-    private static Color ScaleFallbackTint(Color c)
-    {
-        return new Color(
-            Mathf.Clamp01(c.r * 1.45f),
-            Mathf.Clamp01(c.g * 1.45f),
-            Mathf.Clamp01(c.b * 1.45f),
-            1f);
-    }
-
     private Material CreateFoliageMaterial(
         Shader shader,
         string matName,
@@ -1426,6 +1520,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             mat.SetColor(RimColorId, timeOfDay.FloraRimColor);
         if (mat.HasProperty(RimStrengthId))
             mat.SetFloat(RimStrengthId, timeOfDay.FloraRimStrength);
+        if (mat.HasProperty(AerialColorId))
+            mat.SetColor(AerialColorId, timeOfDay.AerialColor);
+        if (mat.HasProperty(AerialStrengthId))
+            mat.SetFloat(AerialStrengthId, timeOfDay.AerialStrength);
         createdMaterials.Add(mat);
         return mat;
     }
@@ -2380,215 +2478,6 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         return mesh;
     }
 
-    private static Texture2D BuildDesertShrubTexture()
-    {
-        const int size = FoliageTextureSize;
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
-        {
-            name = "BackdropDesertShrubTex",
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-
-        var pixels = new Color32[size * size];
-        var twigOrigins = new[] { 0.45f, 0.48f, 0.50f, 0.52f, 0.55f, 0.43f, 0.57f, 0.47f, 0.53f, 0.41f, 0.59f };
-        var twigSpreads = new[] { -0.35f, -0.23f, 0.01f, 0.23f, 0.35f, -0.41f, 0.41f, -0.11f, 0.12f, -0.29f, 0.29f };
-        var twigHeights = new[] { 0.72f, 0.86f, 0.94f, 0.85f, 0.70f, 0.50f, 0.48f, 0.90f, 0.88f, 0.62f, 0.60f };
-
-        for (var py = 0; py < size; py++)
-        {
-            var ny = (py + 0.5f) / size;
-            for (var px = 0; px < size; px++)
-            {
-                var nx = (px + 0.5f) / size;
-                var nFine = ValueNoise(px * 0.28f + 3.1f, py * 0.28f + 7.4f);
-                var nMicro = ValueNoise(px * 0.62f - 2.3f, py * 0.62f + 5.7f);
-                var nLeaf = ValueNoise(px * 0.14f - 5.2f, py * 0.14f + 2.9f);
-
-                var branchMask = 0f;
-                var foliageMask = 0f;
-                var leafDepth = 0f;
-
-                for (var t = 0; t < twigOrigins.Length; t++)
-                {
-                    var h = twigHeights[t];
-                    if (ny > h + 0.11f)
-                        continue;
-                    var u = Mathf.Clamp01(ny / h);
-                    var curve = Mathf.Sin(u * 5.2f + t * 1.3f) * 0.022f;
-                    var bx = twigOrigins[t] + twigSpreads[t] * Mathf.Pow(u, 0.76f) + curve;
-                    var dx = Mathf.Abs(nx - bx);
-
-                    var twigHalfW = Mathf.Lerp(0.020f, 0.0035f, u);
-                    if (ny <= h && dx < twigHalfW)
-                        branchMask = Mathf.Max(branchMask, 1f - dx / twigHalfW);
-
-                    if (u > 0.20f)
-                    {
-                        var puffR = Mathf.Lerp(0.048f, 0.125f, Mathf.Sin(u * Mathf.PI)) * (0.72f + nLeaf * 0.52f);
-                        var d = Mathf.Sqrt(dx * dx + Mathf.Pow((ny - h * Mathf.Min(u, 0.96f)) * 1.45f, 2f));
-                        var leaf = (1f - d / Mathf.Max(0.01f, puffR)) + (nFine - 0.5f) * 0.60f + (nMicro - 0.5f) * 0.62f;
-                        if (leaf > foliageMask)
-                        {
-                            foliageMask = leaf;
-                            leafDepth = u;
-                        }
-                    }
-                }
-
-                var isWood = branchMask > 0.32f && foliageMask < 0.48f;
-                var alpha = Mathf.Clamp01(Mathf.Max(branchMask * 1.5f, (foliageMask - 0.24f) * 2.65f));
-                if (ny < 0.04f)
-                    alpha *= ny / 0.04f;
-
-                var sunTip = SmoothRange(0.30f, 0.95f, leafDepth) * 0.24f;
-                var microShade = 0.68f + nFine * 0.26f + nMicro * 0.22f;
-                var shade = Mathf.Lerp(0.42f, 1.02f, ny) * microShade + sunTip;
-
-                var r = shade * (isWood ? 0.52f : 0.88f + sunTip * 0.35f);
-                var g = shade * (isWood ? 0.43f : 0.94f + sunTip * 0.18f);
-                var b = shade * (isWood ? 0.34f : 0.72f);
-
-                pixels[py * size + px] = new Color32(
-                    (byte)(Mathf.Clamp01(r) * 255f),
-                    (byte)(Mathf.Clamp01(g) * 255f),
-                    (byte)(Mathf.Clamp01(b) * 255f),
-                    (byte)(alpha * 255f));
-            }
-        }
-
-        tex.SetPixels32(pixels);
-        tex.Apply(true, true);
-        return tex;
-    }
-
-    private static Texture2D BuildDesertAgaveTexture()
-    {
-        const int size = FoliageTextureSize;
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
-        {
-            name = "BackdropDesertAgaveTex",
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-
-        var pixels = new Color32[size * size];
-        var bladeAngles = new[] { -68f, -52f, -38f, -24f, -11f, 0f, 12f, 25f, 39f, 54f, 69f };
-        var bladeLengths = new[] { 0.42f, 0.56f, 0.70f, 0.80f, 0.88f, 0.92f, 0.86f, 0.78f, 0.68f, 0.54f, 0.40f };
-
-        for (var py = 0; py < size; py++)
-        {
-            var ny = (py + 0.5f) / size;
-            for (var px = 0; px < size; px++)
-            {
-                var nx = (px + 0.5f) / size;
-                var dx = nx - 0.5f;
-                var dy = ny - 0.04f;
-                var bestHit = 0f;
-                var bestEdge = 0f;
-                var bestT = 0f;
-
-                if (dy > 0f)
-                {
-                    for (var b = 0; b < bladeAngles.Length; b++)
-                    {
-                        var rad = bladeAngles[b] * Mathf.Deg2Rad;
-                        var dirX = Mathf.Sin(rad);
-                        var dirY = Mathf.Cos(rad);
-                        var along = dx * dirX + dy * dirY;
-                        var len = bladeLengths[b];
-                        if (along < 0f || along > len)
-                            continue;
-                        var t = along / len;
-                        var curve = t * t * 0.045f * Mathf.Sign(bladeAngles[b]);
-                        var perp = Mathf.Abs(dx * dirY - dy * dirX - curve);
-                        var halfW = Mathf.Lerp(0.052f, 0.004f, Mathf.Pow(t, 0.72f)) * (0.85f + 0.30f * Mathf.Sin(t * Mathf.PI));
-                        if (perp < halfW)
-                        {
-                            var hit = 1f - perp / Mathf.Max(0.002f, halfW);
-                            if (hit > bestHit)
-                            {
-                                bestHit = hit;
-                                bestEdge = perp / Mathf.Max(0.002f, halfW);
-                                bestT = t;
-                            }
-                        }
-                    }
-                }
-
-                var grain = ValueNoise(px * 0.25f + 4.1f, py * 0.25f - 2.8f);
-                var rib = Mathf.Lerp(0.76f, 1.12f, 1f - bestEdge);
-                var tipDry = SmoothRange(0.78f, 1.0f, bestT);
-                var shade = Mathf.Lerp(0.48f, 1.04f, bestT) * rib * (0.86f + grain * 0.22f);
-
-                var r = shade * Mathf.Lerp(0.76f, 1.04f, tipDry);
-                var g = shade * Mathf.Lerp(0.96f, 0.88f, tipDry);
-                var bCol = shade * Mathf.Lerp(0.78f, 0.62f, tipDry);
-
-                pixels[py * size + px] = new Color32(
-                    (byte)(Mathf.Clamp01(r) * 255f),
-                    (byte)(Mathf.Clamp01(g) * 255f),
-                    (byte)(Mathf.Clamp01(bCol) * 255f),
-                    (byte)(Mathf.Clamp01(bestHit * 2.2f) * 255f));
-            }
-        }
-
-        tex.SetPixels32(pixels);
-        tex.Apply(true, true);
-        return tex;
-    }
-
-    private static Texture2D BuildDryGrassTexture()
-    {
-        const int size = FoliageTextureSize;
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
-        {
-            name = "BackdropDryGrassTex",
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-
-        var pixels = new Color32[size * size];
-        var bladeOrigins = new[] { 0.22f, 0.28f, 0.34f, 0.39f, 0.44f, 0.48f, 0.52f, 0.56f, 0.61f, 0.66f, 0.72f, 0.78f };
-        var bladeLeans = new[] { -0.25f, -0.18f, -0.13f, -0.09f, -0.05f, -0.01f, 0.02f, 0.06f, 0.11f, 0.16f, 0.21f, 0.26f };
-        var bladeHeights = new[] { 0.50f, 0.64f, 0.74f, 0.84f, 0.90f, 0.95f, 0.93f, 0.86f, 0.78f, 0.68f, 0.58f, 0.48f };
-
-        for (var py = 0; py < size; py++)
-        {
-            var ny = (py + 0.5f) / size;
-            for (var px = 0; px < size; px++)
-            {
-                var nx = (px + 0.5f) / size;
-                var best = 0f;
-                for (var b = 0; b < bladeOrigins.Length; b++)
-                {
-                    var h = bladeHeights[b];
-                    if (ny > h)
-                        continue;
-                    var t = ny / h;
-                    var curveX = bladeOrigins[b] + bladeLeans[b] * (t * t);
-                    var halfWidth = Mathf.Lerp(0.024f, 0.003f, t);
-                    var dist = Mathf.Abs(nx - curveX);
-                    var hit = Mathf.Clamp01(1f - dist / Mathf.Max(0.002f, halfWidth));
-                    if (hit > best)
-                        best = hit;
-                }
-
-                var grit = ValueNoise(px * 0.18f + 1.7f, py * 0.18f - 3.4f);
-                var shade = Mathf.Lerp(0.48f, 1.08f, ny) * (0.84f + grit * 0.26f);
-                pixels[py * size + px] = new Color32(
-                    (byte)(Mathf.Clamp01(shade * 1.04f) * 255f),
-                    (byte)(Mathf.Clamp01(shade * 0.94f) * 255f),
-                    (byte)(Mathf.Clamp01(shade * 0.68f) * 255f),
-                    (byte)(Mathf.Clamp01(best * 1.65f) * 255f));
-            }
-        }
-
-        tex.SetPixels32(pixels);
-        tex.Apply(true, true);
-        return tex;
-    }
-
     private static Texture2D BuildSoftDustTexture()
     {
         const int size = 64;
@@ -2743,74 +2632,50 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 return new AridPalette(
                     Hex(0x9E, 0x82, 0x5B),
                     Hex(0x7E, 0x62, 0x44),
-                    Hex(0xC2, 0x9E, 0x6E),
-                    Hex(0x64, 0x6A, 0x46),
-                    Hex(0x52, 0x6B, 0x50),
-                    Hex(0x88, 0x7A, 0x4E),
-                    30f, 0.58f);
+                    Hex(0xC6, 0xA0, 0x6E),
+                    40f, 0.62f);
             case 2:
                 return new AridPalette(
                     Hex(0x88, 0x7A, 0x56),
                     Hex(0x66, 0x5A, 0x42),
-                    Hex(0xA6, 0x92, 0x68),
-                    Hex(0x58, 0x66, 0x42),
-                    Hex(0x4C, 0x68, 0x4C),
-                    Hex(0x7E, 0x74, 0x4A),
-                    28f, 0.35f);
+                    Hex(0xAC, 0x96, 0x6A),
+                    36f, 0.38f);
             case 3:
                 return new AridPalette(
                     Hex(0x94, 0x64, 0x4A),
                     Hex(0x70, 0x46, 0x36),
-                    Hex(0xBC, 0x7E, 0x5A),
-                    Hex(0x62, 0x60, 0x40),
-                    Hex(0x54, 0x68, 0x4C),
-                    Hex(0x8E, 0x70, 0x4E),
-                    34f, 0.72f);
+                    Hex(0xC4, 0x82, 0x5C),
+                    44f, 0.76f);
             case 4:
                 return new AridPalette(
                     Hex(0x8E, 0x82, 0x6E),
                     Hex(0x6D, 0x64, 0x58),
-                    Hex(0xB0, 0xA2, 0x8C),
-                    Hex(0x5C, 0x66, 0x4A),
-                    Hex(0x50, 0x66, 0x56),
-                    Hex(0x82, 0x7A, 0x58),
-                    30f, 0.42f);
+                    Hex(0xB6, 0xA8, 0x90),
+                    40f, 0.44f);
             case 5:
                 return new AridPalette(
                     Hex(0xA6, 0x72, 0x4E),
                     Hex(0x80, 0x52, 0x3A),
-                    Hex(0xCA, 0x8E, 0x62),
-                    Hex(0x62, 0x64, 0x42),
-                    Hex(0x56, 0x6C, 0x52),
-                    Hex(0x92, 0x76, 0x4E),
-                    36f, 0.75f);
+                    Hex(0xD0, 0x92, 0x64),
+                    46f, 0.78f);
             case 6:
                 return new AridPalette(
                     Hex(0xB2, 0x92, 0x62),
                     Hex(0x8C, 0x6E, 0x46),
-                    Hex(0xD4, 0xB4, 0x7E),
-                    Hex(0x6A, 0x6C, 0x46),
-                    Hex(0x58, 0x70, 0x52),
-                    Hex(0x9A, 0x88, 0x58),
-                    30f, 0.28f);
+                    Hex(0xD8, 0xB8, 0x80),
+                    38f, 0.30f);
             case 7:
                 return new AridPalette(
                     Hex(0x98, 0x8D, 0x7E),
                     Hex(0x72, 0x6E, 0x6B),
-                    Hex(0xC2, 0xBA, 0xAF),
-                    Hex(0x56, 0x60, 0x4C),
-                    Hex(0x4C, 0x64, 0x58),
-                    Hex(0x7E, 0x78, 0x60),
-                    36f, 0.45f);
+                    Hex(0xC6, 0xBE, 0xB2),
+                    48f, 0.46f);
             default:
                 return new AridPalette(
                     Hex(0x8E, 0x6A, 0x54),
                     Hex(0x66, 0x49, 0x3E),
-                    Hex(0xB8, 0x84, 0x64),
-                    Hex(0x5E, 0x5E, 0x44),
-                    Hex(0x52, 0x66, 0x50),
-                    Hex(0x88, 0x72, 0x54),
-                    36f, 0.65f);
+                    Hex(0xBE, 0x88, 0x66),
+                    46f, 0.68f);
         }
     }
 

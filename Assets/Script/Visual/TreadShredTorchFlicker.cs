@@ -24,6 +24,8 @@ public sealed class TreadShredTorchFlicker : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale == 0f)
+            return;
         var time = Time.time * speed + phase;
         var swell = 1f + Mathf.Sin(time * 1.17f) * intensity + Mathf.Sin(time * 2.43f) * intensity * 0.34f;
         var lean = Mathf.Sin(time * 1.61f) * intensity * 8f;

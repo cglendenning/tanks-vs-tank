@@ -13,6 +13,8 @@ Shader "TreadShred/DesertFoliage"
         _GroundColor ("Ground Root Blend", Color) = (0.28, 0.20, 0.14, 1)
         _RimColor ("Canopy Rim Color", Color) = (1.0, 0.82, 0.56, 1)
         _RimStrength ("Canopy Rim Strength", Float) = 0.35
+        _AerialColor ("Aerial Haze Color", Color) = (0.65, 0.50, 0.42, 1)
+        _AerialStrength ("Aerial Haze Strength", Float) = 0.40
     }
     SubShader
     {
@@ -39,6 +41,8 @@ Shader "TreadShred/DesertFoliage"
             fixed4 _GroundColor;
             fixed4 _RimColor;
             half _RimStrength;
+            fixed4 _AerialColor;
+            half _AerialStrength;
 
             struct appdata
             {
@@ -95,41 +99,45 @@ Shader "TreadShred/DesertFoliage"
 
                 float3 wn = normalize(i.worldNormal);
                 float3 sd = normalize(_SunDir.xyz);
-                float3 vd = normalize(_WorldSpaceCameraPos - i.worldPos);
+                float3 viewVec = _WorldSpaceCameraPos - i.worldPos;
+                float viewDist = length(viewVec);
+                float3 vd = viewVec / max(viewDist, 1e-4);
 
                 half uvY = (half)saturate(i.uv.y);
                 half radialX = (half)abs(i.uv.x * 2.0 - 1.0);
                 half coreY = (half)saturate((uvY - 0.08) * 1.15);
                 half coreDist = (half)sqrt(radialX * radialX * 0.88 + coreY * coreY * 1.10);
                 half radialCore = (half)saturate(1.0 - coreDist);
-                half verticalAO = (half)lerp(0.46, 1.04, smoothstep(0.0, 0.48, uvY));
-                half cavityAO = verticalAO * lerp((half)1.0, (half)0.36, radialCore * (half)0.84 + radialCore * radialCore * (half)0.16);
+                half verticalAO = (half)lerp(0.42, 1.05, smoothstep(0.0, 0.50, uvY));
+                half cavityAO = verticalAO * lerp((half)1.0, (half)0.32, radialCore * (half)0.84 + radialCore * radialCore * (half)0.16);
                 half outerCrown = (half)saturate(1.0 - radialCore) * (half)smoothstep(0.24, 0.90, uvY);
 
                 half ndotl = (half)dot(wn, sd);
-                half wrapDiffuse = (half)saturate((ndotl + 0.34) / 1.34);
+                half wrapDiffuse = (half)saturate((ndotl + 0.30) / 1.30);
                 half directKey = (half)saturate(ndotl);
+                half leeShade = saturate(-ndotl * (half)0.65 + (half)0.20);
                 half upHemi = (half)(wn.y * 0.5 + 0.5);
-                half crownLight = (half)lerp(0.54, 1.12, uvY) * lerp((half)0.76, (half)1.08, outerCrown);
+                half crownLight = (half)lerp(0.50, 1.16, uvY) * lerp((half)0.74, (half)1.10, outerCrown);
 
                 half clampedCavity = saturate(cavityAO);
-                half ambientAO = lerp((half)0.50, (half)1.0, clampedCavity);
-                half directAO = cavityAO * lerp((half)0.60, (half)1.0, clampedCavity);
-                half3 ambient = _AmbientTint.rgb * lerp((half)0.48, (half)1.04, upHemi) * ambientAO;
-                half3 diffuse = _SunTint.rgb * ((wrapDiffuse * (half)0.52 + directKey * (half)0.58) * crownLight * directAO);
+                half ambientAO = lerp((half)0.46, (half)1.0, clampedCavity);
+                half directAO = cavityAO * lerp((half)0.58, (half)1.0, clampedCavity);
+                half3 coolAmb = _AmbientTint.rgb * lerp(half3(1.0, 1.0, 1.0), half3(0.84, 0.91, 1.08), leeShade);
+                half3 ambient = coolAmb * lerp((half)0.44, (half)1.06, upHemi) * ambientAO;
+                half3 diffuse = _SunTint.rgb * ((wrapDiffuse * (half)0.48 + directKey * (half)0.64) * crownLight * directAO);
 
-                half rootGroundT = (half)(1.0 - smoothstep(0.0, 0.16, uvY));
+                half rootGroundT = (half)(1.0 - smoothstep(0.0, 0.17, uvY));
                 half3 foliageAlbedo = tex.rgb * i.color.rgb;
-                half3 rootSoilAlbedo = _GroundColor.rgb * (half)0.65;
+                half3 rootSoilAlbedo = _GroundColor.rgb * (half)0.62;
                 half3 baseLit = foliageAlbedo * (ambient + diffuse);
-                half3 rootSoilLit = rootSoilAlbedo * (_AmbientTint.rgb * (half)0.78 + _SunTint.rgb * (wrapDiffuse * (half)0.36 + (half)0.08));
+                half3 rootSoilLit = rootSoilAlbedo * (_AmbientTint.rgb * (half)0.76 + _SunTint.rgb * (wrapDiffuse * (half)0.34 + (half)0.08));
 
                 float3 backDir = normalize(sd + wn * 0.32);
                 half backView = (half)saturate(dot(-vd, backDir));
                 half sssMask = (half)smoothstep(0.18, 0.85, uvY) * lerp((half)0.35, (half)1.0, (half)saturate(1.0 - radialCore));
                 half sss = backView * backView * backView * sssMask;
-                half3 sssTint = lerp(tex.rgb, half3(1.0, 0.96, 0.84), (half)0.24);
-                half3 sssCol = _SunTint.rgb * sssTint * (sss * _Translucency * (half)0.92);
+                half3 sssTint = lerp(tex.rgb, half3(1.0, 0.96, 0.84), (half)0.26);
+                half3 sssCol = _SunTint.rgb * sssTint * (sss * _Translucency * (half)0.98);
 
                 half fresnelBase = (half)saturate(1.0 - abs(dot(wn, vd)));
                 half fresnel = fresnelBase * fresnelBase * ((half)0.35 + (half)0.65 * fresnelBase);
@@ -138,8 +146,11 @@ Shader "TreadShred/DesertFoliage"
                 half3 rimCol = _RimColor.rgb * (fresnel * rimSun * rimCanopy * _RimStrength);
 
                 half canopyFactor = (half)(1.0 - rootGroundT);
-                half3 lit = lerp(baseLit, rootSoilLit, rootGroundT * (half)0.86)
+                half3 lit = lerp(baseLit, rootSoilLit, rootGroundT * (half)0.88)
                     + (sssCol * i.color.rgb + rimCol * (foliageAlbedo * (half)0.58 + half3(0.16, 0.16, 0.16))) * canopyFactor;
+
+                half distHaze = smoothstep((half)56.0, (half)172.0, (half)viewDist) * _AerialStrength * (half)0.44;
+                lit = lerp(lit, _AerialColor.rgb, distHaze);
 
                 fixed4 col = fixed4(saturate(lit), 1.0);
                 UNITY_APPLY_FOG(i.fogCoord, col);

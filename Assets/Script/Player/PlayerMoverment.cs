@@ -87,6 +87,7 @@ public class PlayerMoverment : MonoBehaviour
         }
         CacheArenaBounds();
         viewCamera = Camera.main;
+        isMobilePlatform = Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer;
         canbullet = true;
         var progress = TreadShredProgress.Ensure();
         var loadout = TreadShredBoosts.Current.ConsumeForMission(progress.ArmorHits);
@@ -191,6 +192,7 @@ public class PlayerMoverment : MonoBehaviour
     public int countbullet = 0;
     bool canbullet;
     private bool overdriveActive;
+    private bool isMobilePlatform;
     private int missionArmorHits;
     public Vector3 Velocity { get; private set; }
     private Vector3 lastPosition;
@@ -205,18 +207,17 @@ public class PlayerMoverment : MonoBehaviour
         lastPosition = now;
         moved = true;
 
-        var isMobile = Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer;
         if (canbullet == false)
         {
             timercountup += Time.deltaTime;
-            if (timercountup > (isMobile ? 0.5f : 1f))
+            if (timercountup > (isMobilePlatform ? 0.5f : 1f))
             {
                 timercountup = 0f;
                 canbullet = true;
             }
         }
 
-        if (isMobile)
+        if (isMobilePlatform)
         {
             int nbTouches = Input.touchCount;
             if (nbTouches > 0)

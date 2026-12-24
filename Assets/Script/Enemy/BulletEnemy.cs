@@ -97,6 +97,7 @@ public class BulletEnemy : MonoBehaviour
     void Start()
     {
         tower = transform.GetChild(0);
+        selfBoxCollider = GetComponent<BoxCollider>();
         pointbullet = tower.GetChild(0);
         if (cachedPlayerObject == null)
             cachedPlayerObject = PlayerMoverment.instance != null

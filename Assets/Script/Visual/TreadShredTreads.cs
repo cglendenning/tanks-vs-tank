@@ -87,6 +87,7 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private float floorY;
     private float defaultAlpha = 0.90f;
+    private int initializedFrame = -1;
     private Camera cachedCamera;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -179,6 +180,7 @@ public sealed class TreadShredTreads : MonoBehaviour
     private void Initialize(int mission)
     {
         activeInstance = this;
+        initializedFrame = Time.frameCount;
         RegisterQuitHook();
         if (cachedDustTex == null)
             cachedDustTex = BuildDirtDustTexture();
@@ -199,6 +201,8 @@ public sealed class TreadShredTreads : MonoBehaviour
 
     private void Start()
     {
+        if (initializedFrame == Time.frameCount)
+            return;
         floorY = ResolveFloorY();
         DrainPendingTanks();
         ScanInitialTanks();
