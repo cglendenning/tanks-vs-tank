@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 public sealed class TreadShredStarterCallout : MonoBehaviour
 {
-    private const float Swell = 0.06f;
+    private const float Swell = 0.015f;
 
     private Button button;
     private Text label;

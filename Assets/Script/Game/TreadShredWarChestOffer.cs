@@ -106,7 +106,7 @@ public abstract class TreadShredStackOffer : MonoBehaviour
         statusText.color = TreadShredUi.DetailColor;
         notNow = TreadShredUi.CreateButton("NOT NOW", panel, new Vector2(0f, -435f), new Vector2(360f, 70f), 28, font, Close)
             .gameObject;
-        notNow.SetActive(false);
+        notNow.SetActive(OfferPacingRules.CanDismissImmediately);
         showStatus = status => statusText.text = status;
         Tick();
         Shown(store);
@@ -179,11 +179,7 @@ public abstract class TreadShredStackOffer : MonoBehaviour
         TreadShredStore.Ensure().BuyPack(Stack.Pack, Close, showStatus);
     }
 
-    protected void Start() => TreadShredBack.Opened(this, () =>
-    {
-        if (Revealed)
-            Close();
-    });
+    protected void Start() => TreadShredBack.Opened(this, Close);
 
     protected void OnDestroy()
     {

@@ -63,6 +63,7 @@ public class ManagerScore : MonoBehaviour
         {
             CanvasGame = GameObject.Find("Canvas");
         }
+        TreadShredUi.EnsureReadableOverSky(CanvasGame, VictoryofFail);
         RelabelFreeRetry();
         TreadShredReviewPrompt.MissionStarted();
         SumEmnemy = CountEmnemy;

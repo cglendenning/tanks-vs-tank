@@ -262,7 +262,7 @@ namespace TreadShred.Progression.Tests
             // The reveal the War Chest and the Starter Pack share.
             var reveal = Script("Game/TreadShredWarChestOffer.cs");
             StringAssert.Contains("\"NOT NOW\"", reveal);
-            StringAssert.Contains("if (Revealed)\n            Close();", reveal);
+            StringAssert.Contains("TreadShredBack.Opened(this, Close);", reveal);
             StringAssert.Contains("TreadShredStore.Instance.Release(showStatus);", reveal);
 
             var results = Script("ManagerScore/ManagerScore.cs");

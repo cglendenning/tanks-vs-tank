@@ -126,7 +126,7 @@ namespace TreadShred.Screens.Tests
             }
         }
 
-        [UnityTest(Description = "D-037-AC-04: the result screen's callout pulses faintly with the window fresh and swells far harder as it ends, and leaves the moment it ends (D-037-AC-07)")]
+        [UnityTest(Description = "D-052-AC-01: the result screen's callout stays calm without aggressive swelling near the end, and leaves the moment the window ends (D-037-AC-07)")]
         public IEnumerator CalloutPulsesHarderNearTheEnd()
         {
             yield return Restoring(Body());
@@ -141,7 +141,7 @@ namespace TreadShred.Screens.Tests
                 var late = 0f;
                 yield return MaxSwell(1.2f, swell => late = swell);
                 Assert.Less(early, 1.02f, "subtle with the window fresh");
-                Assert.Greater(late, early + 0.02f, "far harder with seconds left");
+                Assert.Less(late, 1.02f, "stays calm even near the end of the window");
                 yield return new WaitForSecondsRealtime(5.5f);
                 Assert.IsNull(Callout(), "gone when the window ends");
             }

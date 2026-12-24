@@ -44,24 +44,17 @@ namespace TreadShred.Progression.Tests
             Assert.IsFalse(StarterPackPitch.Opens(onSale: true, alreadyOpen: true), "never twice at once");
         }
 
-        [Test(Description = "D-037-AC-04: the result screen's callout reads STARTER PACK and ENDS IN <m:ss>, and pulses faster and further every minute the window runs down")]
+        [Test(Description = "D-052-AC-01: the result screen's callout reads STARTER PACK and ENDS IN <m:ss> with a calm, non-accelerating highlight instead of a frantic countdown pulse")]
         public void CalloutPulsesHarderAsTimeRunsDown()
         {
             Assert.AreEqual("STARTER PACK\nENDS IN 14:32", StarterPackPitch.CalloutLabel(TimeSpan.FromSeconds(872)));
             Assert.AreEqual(0f, StarterPackPitch.Urgency(TimeSpan.FromMinutes(20)), "a clock set back is never calmer than the whole window");
-            var previous = (Rate: 0f, Strength: 0f);
             for (var minutes = 15; minutes >= 0; minutes--)
             {
                 var left = TimeSpan.FromMinutes(minutes);
-                var now = (Rate: StarterPackPitch.PulseRate(left), Strength: StarterPackPitch.PulseStrength(left));
-                Assert.Greater(now.Rate, previous.Rate, minutes + " minutes left: faster");
-                Assert.Greater(now.Strength, previous.Strength, minutes + " minutes left: further");
-                previous = now;
+                Assert.AreEqual(0.35f, StarterPackPitch.PulseRate(left), 1e-5f, minutes + " minutes left: stays calm and steady");
+                Assert.AreEqual(0.18f, StarterPackPitch.PulseStrength(left), 1e-5f, minutes + " minutes left: never strobes aggressively");
             }
-            Assert.AreEqual(0.5f, StarterPackPitch.PulseRate(TimeSpan.FromMinutes(15)), 1e-5f, "subtle at first: one pulse every two seconds");
-            Assert.AreEqual(0.2f, StarterPackPitch.PulseStrength(TimeSpan.FromMinutes(15)), 1e-5f);
-            Assert.AreEqual(3f, StarterPackPitch.PulseRate(TimeSpan.Zero), 1e-5f, "three a second as it ends");
-            Assert.AreEqual(1f, StarterPackPitch.PulseStrength(TimeSpan.Zero), 1e-5f);
         }
     }
 }

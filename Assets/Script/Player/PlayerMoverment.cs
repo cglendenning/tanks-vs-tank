@@ -413,9 +413,14 @@ public class PlayerMoverment : MonoBehaviour
     }
 
     public int countdie = 3;
+    private bool dyingSequenceRunning;
+    private bool deathExplosionPlayed;
 
     public void DeadPlayer(int index)
     {
+        if (dyingSequenceRunning)
+            return;
+
         if (countdie >= 1)
         {
             ManagerScore.instance.CurHeath++;
@@ -430,13 +435,50 @@ public class PlayerMoverment : MonoBehaviour
 
         if (countdie < 1 && countdie > -1)
         {
+            dyingSequenceRunning = true;
             StopCoroutine(shieldFade);
             shieldFade = null;
             SetShields(0.15f);
             // D-020: offer a revive before the tank is lost.
-            if (!TreadShredRevivePanel.TryOffer(this))
-                Die();
+            StartCoroutine(DramaticDeathThenOfferRevive());
         }
+    }
+
+    private void SetTankVisualsVisible(bool visible)
+    {
+        for (var i = 0; i < 3 && i < transform.childCount; i++)
+            transform.GetChild(i).gameObject.SetActive(visible);
+    }
+
+    private System.Collections.IEnumerator DramaticDeathThenOfferRevive()
+    {
+        deathExplosionPlayed = true;
+        var box = playerBoxCollider != null ? playerBoxCollider : GetComponent<BoxCollider>();
+        if (box != null)
+            box.enabled = false;
+        var body = GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
+        SetTankVisualsVisible(false);
+
+        if (MusicManager.instance != null)
+            MusicManager.instance.ExplosionTank();
+        if (ManagerScore.instance != null)
+            ManagerScore.instance.Rung(TreadShred.Progression.HapticPulse.Kill);
+        TreadShredExplosions.PlayTankExplosion(transform.position, 3.2f);
+
+        Time.timeScale = 0.35f;
+        yield return new WaitForSecondsRealtime(0.28f);
+        Time.timeScale = 0.7f;
+        yield return new WaitForSecondsRealtime(0.32f);
+        Time.timeScale = 1f;
+        yield return new WaitForSecondsRealtime(0.85f);
+
+        if (!TreadShredRevivePanel.TryOffer(this))
+            Die();
     }
 
     private Coroutine shieldFade;
@@ -476,11 +518,17 @@ public class PlayerMoverment : MonoBehaviour
 
     public void Revive()
     {
+        countdie = missionArmorHits;
+        ShowExtraArmor();
+        dyingSequenceRunning = false;
+        deathExplosionPlayed = false;
+        var box = playerBoxCollider != null ? playerBoxCollider : GetComponent<BoxCollider>();
+        if (box != null)
+            box.enabled = true;
+        SetTankVisualsVisible(true);
         var cleared = TreadShredEnemyShells.Clear();
         if (cleared > 0)
             Debug.Log("[Revive] cleared " + cleared + " enemy shells in flight");
-        countdie = missionArmorHits;
-        ShowExtraArmor();
         if (shieldFade != null)
             StopCoroutine(shieldFade);
         shieldFade = null;
@@ -489,18 +537,19 @@ public class PlayerMoverment : MonoBehaviour
 
     public void Die()
     {
-        MusicManager.instance.ExplosionTank();
-        ManagerScore.instance.Rung();
-        TreadShredExplosions.PlayTankExplosion(transform.position, 2.4f);
+        if (!deathExplosionPlayed)
+        {
+            MusicManager.instance.ExplosionTank();
+            ManagerScore.instance.Rung();
+            TreadShredExplosions.PlayTankExplosion(transform.position, 3.2f);
+        }
         ManagerScore.instance.CaculaterScore(false);
         ManagerScore.instance.Failure();
 
         var box = playerBoxCollider != null ? playerBoxCollider : GetComponent<BoxCollider>();
         if (box != null)
             box.enabled = false;
-        transform.GetChild(0).gameObject.SetActive(false);
-        transform.GetChild(1).gameObject.SetActive(false);
-        transform.GetChild(2).gameObject.SetActive(false);
+        SetTankVisualsVisible(false);
         Destroy(gameObject, 4f);
     }
 

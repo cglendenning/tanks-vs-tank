@@ -38,12 +38,23 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
     private string lastPackPrice;
     private string lastBuyPrice;
 
+    private static int victoriesSinceLastOffer;
+
+    public static void ResetPacing() => victoriesSinceLastOffer = 0;
+
     public static bool ShowBeforeNext(Font font, Action proceed)
     {
         if (TreadShredAskFreeStart.MissionAskFree)
             return false;
         if (FindFirstObjectByType<TreadShredNextMissionOffer>() != null)
             return true;
+        victoriesSinceLastOffer++;
+        if (!OfferPacingRules.AllowsNextMissionOffer(
+                TreadShredAskFreeStart.MissionAskFree,
+                TreadShredWarChestOffer.ShownThisSession,
+                victoriesSinceLastOffer,
+                TreadShredStore.Ensure().StarterPackOnSale))
+            return false;
         UpgradeTrack? track = null;
         if (TreadShredOverdrive.Active)
         {
@@ -52,6 +63,8 @@ public sealed class TreadShredNextMissionOffer : MonoBehaviour
                 return false;
         }
 
+        victoriesSinceLastOffer = 0;
+        TreadShredWarChestOffer.ShownThisSession = true;
         var root = TreadShredUi.CreateOverlay("TreadShredNextMissionOffer", 115);
         var offer = root.gameObject.AddComponent<TreadShredNextMissionOffer>();
         offer.font = font;

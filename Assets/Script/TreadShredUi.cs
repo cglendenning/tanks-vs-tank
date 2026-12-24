@@ -170,4 +170,33 @@ public static class TreadShredUi
     {
         button.GetComponentInChildren<Text>().text = value;
     }
+
+    public static void EnsureReadableOverSky(GameObject hudRoot, GameObject excludeSubtree = null)
+    {
+        if (hudRoot == null)
+            return;
+
+        var exclude = excludeSubtree != null ? excludeSubtree.transform : null;
+        foreach (var label in hudRoot.GetComponentsInChildren<Text>(true))
+        {
+            if (exclude != null && label.transform.IsChildOf(exclude))
+                continue;
+            if (label.GetComponentInParent<Button>() != null)
+                continue;
+            if (label.GetComponent<Outline>() == null)
+            {
+                var outline = label.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0.015f, 0.035f, 0.045f, 0.96f);
+                outline.effectDistance = new Vector2(2.2f, -2.2f);
+                outline.useGraphicAlpha = true;
+            }
+            if (label.GetComponent<Shadow>() == null)
+            {
+                var shadow = label.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+                shadow.effectDistance = new Vector2(2.5f, -3.5f);
+                shadow.useGraphicAlpha = true;
+            }
+        }
+    }
 }

@@ -65,9 +65,9 @@ namespace TreadShred.Progression
         public static float Urgency(TimeSpan left) =>
             1f - Math.Min(1f, Math.Max(0f, (float)(left.TotalSeconds / GemCatalog.StarterPackWindow.TotalSeconds)));
 
-        public static float PulseRate(TimeSpan left) => 0.5f + 2.5f * Urgency(left);
+        public static float PulseRate(TimeSpan left) => 0.35f;
 
-        public static float PulseStrength(TimeSpan left) => 0.2f + 0.8f * Urgency(left);
+        public static float PulseStrength(TimeSpan left) => 0.18f;
 
         public static string StoreButton(int armorHits, string price) =>
             "STARTER PACK: " + Headline(armorHits).Replace(" YOUR", string.Empty) + " + MORE" +

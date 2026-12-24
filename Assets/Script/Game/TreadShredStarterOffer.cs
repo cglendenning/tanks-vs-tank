@@ -15,13 +15,32 @@ public sealed class TreadShredStarterOffer : TreadShredStackOffer
 
     public static bool OpenFromCallout(Font font, bool won) => Show(font, true, won, byItself: false);
 
+    public static bool OpenFromUpgrades(Font font) => Show(font, false, false, byItself: false);
+
+    public static void UpdateArmoryButton(UnityEngine.UI.Button button)
+    {
+        var store = TreadShredStore.Ensure();
+        var visible = store.StarterPackOnSale;
+        button.gameObject.SetActive(visible);
+        if (!visible)
+            return;
+        var price = store.PriceFor(GemCatalog.StarterPack);
+        TreadShredUi.SetLabel(button, string.IsNullOrEmpty(price)
+            ? OfferLabels.StarterPackTitle
+            : OfferLabels.StarterPackTitle + ": " + price);
+    }
+
     private static bool Show(Font font, bool overMission, bool won, bool byItself)
     {
         var store = TreadShredStore.Ensure();
         var alreadyOpen = FindFirstObjectByType<TreadShredStarterOffer>() != null;
+        if (byItself && !OfferPacingRules.AllowsProactiveOffer(TreadShredAskFreeStart.MissionAskFree, TreadShredWarChestOffer.ShownThisSession))
+            return false;
         if (byItself ? !StarterPackPitch.OpensByItself(store.Wallet.StarterPackShown, store.StarterPackOnSale, alreadyOpen)
                      : !StarterPackPitch.Opens(store.StarterPackOnSale, alreadyOpen))
             return false;
+        if (byItself)
+            TreadShredWarChestOffer.ShownThisSession = true;
         store.Wallet.MarkStarterPackShown();
         var root = TreadShredUi.CreateOverlay("TreadShredStarterOffer", 110);
         var offer = root.gameObject.AddComponent<TreadShredStarterOffer>();

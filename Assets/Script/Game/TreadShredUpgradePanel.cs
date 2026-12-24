@@ -20,6 +20,7 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
     private readonly Dictionary<UpgradeTrack, Text> buttonLabels = new Dictionary<UpgradeTrack, Text>();
     private UpgradePurchase shop;
     private Button undoButton;
+    private Button starterPackButton;
     private Button warChestButton;
     private Text overdriveState;
     private Button overdriveButton;
@@ -94,6 +95,10 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
         undoButton = TreadShredUi.CreateButton(ProgressionLabels.Undo, backdrop, new Vector2(-470f, -390f),
             new Vector2(300f, 100f), 30, font, Undo);
         TreadShredUi.ShrinkToFit(undoButton.GetComponentInChildren<Text>(), 18);
+        starterPackButton = TreadShredUi.CreateButton(string.Empty, backdrop,
+            new Vector2(470f, -390f), new Vector2(330f, 100f), 26, font, () => TreadShredStarterOffer.OpenFromUpgrades(font));
+        TreadShredUi.StylePrimary(starterPackButton);
+        TreadShredUi.ShrinkToFit(starterPackButton.GetComponentInChildren<Text>(), 16);
         warChestButton = TreadShredUi.CreateButton(WarChest.StoreButton(TreadShredStore.Ensure().PriceFor(GemCatalog.WarChest)), backdrop,
             new Vector2(470f, -390f), new Vector2(330f, 100f), 30, font, () => TreadShredWarChestOffer.ShowToBuy(font));
         TreadShredUi.StylePrimary(warChestButton);
@@ -204,6 +209,7 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
             buttons[track].interactable = interactable;
         }
         undoButton.gameObject.SetActive(shop != null && shop.CanUndo);
+        TreadShredStarterOffer.UpdateArmoryButton(starterPackButton);
         warChestButton.gameObject.SetActive(TreadShredStore.Ensure().WarChestOnSale);
         var overdrive = Progression.Supply(SupplyTrack.Overdrive);
         overdriveState.text = overdrive > 0

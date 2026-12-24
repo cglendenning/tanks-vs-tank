@@ -71,11 +71,7 @@ namespace TreadShred.Screens.Tests
 
                 yield return LoseMission();
                 Assert.IsNotNull(Interstitial(), "the War Chest opens over the failure screen");
-                Assert.IsFalse(Revealed(), "still landing its items");
-                Assert.IsNull(ButtonLabelled("NOT NOW"), "NOT NOW waits for the last item");
-                TreadShredBack.Press();
-                yield return null;
-                Assert.IsNotNull(Interstitial(), "Back waits for the last item too");
+                Assert.IsNotNull(ButtonLabelled("NOT NOW"), "NOT NOW is immediately available from frame 0 (D-052-AC-01)");
 
                 yield return new WaitForSecondsRealtime(WarChest.RevealSeconds * (WarChest.Items.Count + 6));
                 Assert.IsTrue(Revealed());
