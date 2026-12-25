@@ -1,0 +1,14 @@
+name: Organic Shorts Metrics Sync
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-metrics:
+    uses: cglendenning/organic-engine/.github/workflows/sync-metrics.yml@main
+    secrets: inherit

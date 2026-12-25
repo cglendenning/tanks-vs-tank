@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       post_id:
-        description: Optional specific post id from scripts/organic-queue.json
+        description: Optional specific post id from marketing/queue.json
         required: false
         default: ''
 
@@ -15,47 +15,9 @@ permissions:
 
 jobs:
   publish-short:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install media tools
-        run: |
-          python3 -m pip install --quiet pillow
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          fi
-
-      - name: Render unique Short and publish to all configured channels
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
-          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
-          TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
-          IG_USER_ID: ${{ secrets.IG_USER_ID }}
-          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-          ORGANIC_WEBHOOK_URL: ${{ secrets.ORGANIC_WEBHOOK_URL }}
-        run: |
-          ARGS="--target auto"
-          if [ -n "${{ github.event.inputs.post_id }}" ]; then
-            ARGS="$ARGS --post-id ${{ github.event.inputs.post_id }}"
-          fi
-          python3 scripts/publish-organic.py $ARGS
-
-      - name: Commit updated organic publish history
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add scripts/organic-history.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: record automated organic Short publish"
-            git push
-          fi
+    uses: cglendenning/organic-engine/.github/workflows/publish.yml@main
+    with:
+      post_id: ${{ inputs.post_id || '' }}
+      jitter_max_seconds: ${{ github.event_name == 'schedule' && 600 || 0 }}
+      public_video_url: https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/creatives/ad-30s-portrait.mp4
+    secrets: inherit
