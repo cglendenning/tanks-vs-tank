@@ -31,7 +31,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private static readonly float[] OuterExtraDistances =
     {
-        46f, 58f, 72f, 88f, 104f, 120f, 136f, 152f, 168f, 184f, 200f, 216f, 232f, 248f, 264f, 280f, 296f
+        46f, 58f, 76f, 98f, 120f, 140f, 152f, 164f, 176f, 188f, 200f, 211f, 222f, 233f, 244f, 255f, 266f, 277f, 288f, 300f
     };
 
     private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -1327,6 +1327,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
         var baseInner = SampleInnerTerrainHeight(worldX, worldZ, Mathf.Min(extraDist, 62f), angle) - floorY;
 
+        if (palette.SnowCoverage > 0.01f)
+            return SampleAlpineCordilleraHeight(worldX, worldZ, extraDist, angle, dirX, dirZ, southMask, baseInner);
+
         var ridgeMacro = RidgedMultifractal(worldX * 0.0108f, worldZ * 0.0108f, terrainPhaseA, terrainPhaseB);
         var ridgeCrag = RidgedMultifractal(worldX * 0.0245f + 6.4f, worldZ * 0.0245f - 4.1f, terrainPhaseB, terrainPhaseA);
         var backRidge = RidgedMultifractal(worldX * 0.0086f - 5.2f, worldZ * 0.0086f + 7.8f, terrainPhaseB + 1.9f, terrainPhaseA - 1.3f);
@@ -1378,6 +1381,90 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var combinedMountains = Mathf.Max(mainMountains, backMountains) + Mathf.Min(mainMountains, backMountains) * 0.14f;
 
         return floorY + baseInner + (midHills + combinedMountains) * southMask;
+    }
+
+    private float SampleAlpineCordilleraHeight(
+        float worldX,
+        float worldZ,
+        float extraDist,
+        float angle,
+        float dirX,
+        float dirZ,
+        float southMask,
+        float baseInner)
+    {
+        var midHillRamp = SmoothRange(48f, 108f, extraDist) * (1f - SmoothRange(136f, 196f, extraDist));
+        var foothillMacro = AlpineMassifFractal(worldX * 0.011f, worldZ * 0.011f, terrainPhaseA, terrainPhaseB);
+        var foothillCrag = AlpineRidge(worldX * 0.026f + terrainPhaseA, worldZ * 0.026f - terrainPhaseB);
+        var rawMid = Mathf.Clamp01(foothillMacro * 0.72f + foothillCrag * 0.28f);
+        var terracedMid = ApplyMesaStep(rawMid, palette.MesaFlatness);
+        var midScale = palette.SnowLineHeight > 18f ? 0.23f : 0.27f;
+        var midHills = terracedMid * palette.HillHeight * midScale * midHillRamp;
+
+        var radialDrift = (extraDist - 210f) * 0.0020f;
+        var cosDrift = Mathf.Cos(radialDrift);
+        var sinDrift = Mathf.Sin(radialDrift);
+        var fluteDirX = dirX * cosDrift - dirZ * sinDrift;
+        var fluteDirZ = dirX * sinDrift + dirZ * cosDrift;
+
+        var hornA = AlpineRidge(fluteDirX * 3.1f + terrainPhaseA * 0.7f, fluteDirZ * 3.1f + terrainPhaseB * 0.7f);
+        var hornB = AlpineRidge(fluteDirX * 5.6f - terrainPhaseB * 0.8f + 4.1f, fluteDirZ * 5.6f + terrainPhaseA * 0.8f - 2.9f);
+
+        var cirqueBowl = (1f - SmoothRange(0.18f, 0.76f, hornA)) * (1f - SmoothRange(0.22f, 0.84f, hornB));
+        var cirqueDepth = Mathf.Lerp(0.22f, 0.30f, palette.PeakSharpness);
+        var cirqueCarve = 1f - cirqueBowl * cirqueDepth;
+
+        var frontRangeRamp = SmoothRange(114f, 180f, extraDist) * (1f - SmoothRange(206f, 278f, extraDist) * 0.44f);
+        var backRangeRamp = SmoothRange(150f, 234f, extraDist) * (1f - SmoothRange(280f, 300f, extraDist) * 0.10f);
+
+        var frontEnvelope = Mathf.Lerp(0.74f, 1.12f, ValueNoise(dirX * 1.9f + terrainPhaseA * 0.55f, dirZ * 1.9f - terrainPhaseB * 0.55f));
+        var backEnvelope = Mathf.Lerp(0.84f, 1.18f, ValueNoise(dirX * 2.3f - terrainPhaseA * 0.65f + 8.3f, dirZ * 2.3f + terrainPhaseB * 0.65f - 5.1f));
+
+        var frontArete = AlpineMassifFractal(worldX * 0.0086f, worldZ * 0.0086f, terrainPhaseA, terrainPhaseB);
+        var backArete = AlpineMassifFractal(worldX * 0.0074f - 4.8f, worldZ * 0.0074f + 6.2f, terrainPhaseB + 1.9f, terrainPhaseA - 1.3f);
+        var ridgeMacro = RidgedMultifractal(worldX * 0.0092f + 2.4f, worldZ * 0.0092f - 3.1f, terrainPhaseA, terrainPhaseB);
+
+        var frontFacet = Mathf.Clamp01(frontArete * 0.52f + ridgeMacro * 0.22f + hornA * 0.26f);
+        var backFacet = Mathf.Clamp01(backArete * 0.48f + ridgeMacro * 0.22f + Mathf.Max(hornA, hornB * 0.86f) * 0.30f);
+
+        var frontExponent = Mathf.Lerp(0.96f, 1.08f, palette.PeakSharpness);
+        var backExponent = Mathf.Lerp(0.98f, 1.10f, palette.PeakSharpness);
+        var frontProfile = Mathf.Lerp(0.22f, 1.02f, Mathf.Pow(frontFacet, frontExponent)) * cirqueCarve;
+        var backProfile = Mathf.Lerp(0.30f, 1.08f, Mathf.Pow(backFacet, backExponent)) * cirqueCarve;
+
+        var passDelta = Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, passAngle * Mathf.Rad2Deg));
+        var sunPassDip = Mathf.Lerp(0.32f, 1f, SmoothRange(8f, 26f, passDelta));
+
+        var frontMountains = frontProfile * frontEnvelope * palette.HillHeight * 0.72f * frontRangeRamp * sunPassDip;
+        var backMountains = backProfile * backEnvelope * palette.HillHeight * 0.88f * backRangeRamp * sunPassDip;
+        var combinedMountains = Mathf.Max(frontMountains, backMountains) + Mathf.Min(frontMountains, backMountains) * 0.08f;
+
+        return floorY + baseInner + (midHills + combinedMountains) * southMask;
+    }
+
+    private static float AlpineRidge(float x, float y)
+    {
+        var n = ValueNoise(x, y);
+        var tent = 1f - Mathf.Abs(2f * n - 1f);
+        return tent * (0.26f + 0.74f * tent);
+    }
+
+    private static float AlpineMassifFractal(float x, float y, float phaseA, float phaseB)
+    {
+        var u1 = x * 0.848f - y * 0.530f;
+        var v1 = x * 0.530f + y * 0.848f;
+        var u2 = x * 0.848f + y * 0.530f;
+        var v2 = -x * 0.530f + y * 0.848f;
+
+        var a1 = AlpineRidge(u1 * 1.55f + phaseA, v1 * 0.72f - phaseB);
+        var a2 = AlpineRidge(u2 * 1.55f - phaseB + 4.3f, v2 * 0.72f + phaseA - 2.7f);
+        var primaryArete = Mathf.Max(a1, a2);
+
+        var b1 = AlpineRidge(u1 * 3.15f - phaseB + 6.1f, v1 * 1.58f + phaseA - 3.4f);
+        var b2 = AlpineRidge(u2 * 3.15f + phaseA - 5.2f, v2 * 1.58f - phaseB + 7.8f);
+        var secondaryArete = Mathf.Max(b1, b2) * (0.28f + 0.72f * primaryArete);
+
+        return Mathf.Clamp01(primaryArete * 0.65f + secondaryArete * 0.35f);
     }
 
     private static float RidgedOctave(float x, float y)
@@ -2544,7 +2631,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0x9E, 0x82, 0x5B),
                     Hex(0x62, 0x56, 0x4C),
                     Hex(0xBC, 0x98, 0x6C),
-                    64f, 0.20f, 19f, 0.94f, 0.72f);
+                    64f, 0.08f, 24.0f, 0.94f, 0.84f);
             case 2:
                 return new AridPalette(
                     Hex(0x88, 0x7A, 0x56),
@@ -2562,7 +2649,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0x8E, 0x82, 0x6E),
                     Hex(0x5E, 0x5C, 0x58),
                     Hex(0xB0, 0xA4, 0x8E),
-                    64f, 0.16f, 19f, 0.94f, 0.78f);
+                    65f, 0.06f, 23.5f, 0.95f, 0.88f);
             case 5:
                 return new AridPalette(
                     Hex(0xA6, 0x72, 0x4E),
@@ -2574,13 +2661,13 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     Hex(0xB2, 0x92, 0x62),
                     Hex(0x68, 0x54, 0x44),
                     Hex(0xCE, 0xAA, 0x76),
-                    68f, 0.14f, 21f, 0.92f, 0.80f);
+                    66f, 0.05f, 25.0f, 0.93f, 0.86f);
             case 7:
                 return new AridPalette(
                     Hex(0x94, 0x8C, 0x82),
                     Hex(0x52, 0x54, 0x5A),
                     Hex(0xB4, 0xB8, 0xBE),
-                    72f, 0.10f, 13f, 0.98f, 0.86f);
+                    70f, 0.0f, 14.5f, 0.98f, 0.92f);
             default:
                 return new AridPalette(
                     Hex(0x8E, 0x6A, 0x54),
@@ -2617,7 +2704,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     1.0f, 1.15f,
                     Hex(0xFF, 0xA8, 0x54), 0.48f,
                     0.62f, new Color(0.10f, 0.05f, 0.06f, 0.52f), 1.28f,
-                    Hex(0xF5, 0xEE, 0xF0), Hex(0x4E, 0x54, 0x86), Hex(0xFF, 0x8A, 0x52), 0.62f);
+                    Hex(0xFF, 0xF3, 0xDF), Hex(0x64, 0x6A, 0x9C), Hex(0xFF, 0x7A, 0x68), 0.78f);
             case TimeOfDay.Noon:
                 return new TimeOfDayConfig(
                     Hex(0xE6, 0xDF, 0xCA),
@@ -2641,7 +2728,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     1.0f, 1.15f,
                     Hex(0xFF, 0xFA, 0xE6), 0.28f,
                     0.38f, new Color(0.06f, 0.05f, 0.04f, 0.54f), 1.06f,
-                    Hex(0xF2, 0xF7, 0xFF), Hex(0x58, 0x82, 0xC4), Hex(0xFF, 0xE8, 0xD2), 0.0f);
+                    Hex(0xFC, 0xFD, 0xFF), Hex(0x52, 0x7E, 0xC6), Hex(0xFF, 0xE8, 0xD2), 0.0f);
             case TimeOfDay.MoonlitNight:
                 return new TimeOfDayConfig(
                     Hex(0x20, 0x36, 0x5C),
@@ -2665,7 +2752,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     0.68f, 0.84f,
                     Hex(0x98, 0xC4, 0xFA), 0.58f,
                     0.34f, new Color(0.02f, 0.04f, 0.09f, 0.48f), 1.22f,
-                    Hex(0xB8, 0xCE, 0xF2), Hex(0x1E, 0x30, 0x56), Color.black, 0.0f);
+                    Hex(0xD2, 0xE4, 0xFF), Hex(0x10, 0x1E, 0x42), Color.black, 0.0f);
             case TimeOfDay.StarlitNight:
                 return new TimeOfDayConfig(
                     Hex(0x14, 0x20, 0x3C),
@@ -2689,7 +2776,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     0.56f, 0.72f,
                     Hex(0x5A, 0x78, 0xAC), 0.22f,
                     0.20f, new Color(0.01f, 0.02f, 0.05f, 0.44f), 1.08f,
-                    Hex(0xB8, 0xCE, 0xF0), Hex(0x20, 0x32, 0x5A), Color.black, 0.0f);
+                    Hex(0x98, 0xB2, 0xDC), Hex(0x0B, 0x13, 0x2C), Color.black, 0.0f);
             default:
                 return new TimeOfDayConfig(
                     Hex(0xFF, 0xBA, 0x70),
@@ -2713,7 +2800,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     1.0f, 1.15f,
                     Hex(0xFF, 0xD2, 0x9A), 0.44f,
                     0.56f, new Color(0.08f, 0.06f, 0.09f, 0.50f), 1.24f,
-                    Hex(0xF6, 0xF1, 0xF2), Hex(0x56, 0x6C, 0xA2), Hex(0xFF, 0xA6, 0x74), 0.56f);
+                    Hex(0xFF, 0xF2, 0xE8), Hex(0x5E, 0x74, 0xA8), Hex(0xFF, 0xA4, 0x78), 0.58f);
         }
     }
 

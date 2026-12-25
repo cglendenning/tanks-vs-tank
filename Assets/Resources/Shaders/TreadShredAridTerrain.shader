@@ -85,9 +85,9 @@ Shader "TreadShred/AridTerrain"
 
             half3 SoftHighlightRollOff(half3 c)
             {
-                half3 knee = half3(0.72, 0.72, 0.72);
+                half3 knee = half3(0.82, 0.82, 0.82);
                 half3 over = max(c - knee, half3(0.0, 0.0, 0.0));
-                half3 compressed = knee + over / (half3(1.0, 1.0, 1.0) + over * (half)3.5714);
+                half3 compressed = knee + over / (half3(1.0, 1.0, 1.0) + over * (half)5.5556);
                 return min(c, compressed);
             }
 
@@ -229,69 +229,145 @@ Shader "TreadShred/AridTerrain"
                 half moonSheen = (topSlope * (half)0.26 + fresnel * (half)0.48) * moonFacing * lerp((half)0.55, (half)1.20, photoLum);
                 lit += _MoonGlowColor.rgb * (moonSheen * _MoonGlowStrength * lerp((half)0.12, (half)1.0, ridgeMask));
 
+                half snowPeakMask = (half)0.0;
                 if (_SnowCoverage > (half)0.001)
                 {
-                    float2 uvS1 = wp.xz * 0.028 + float2(wp.y * 0.006, wp.y * 0.004);
-                    float2 uvS2 = rotXZ * 0.011 + float2(0.19, 0.63);
-                    half3 sNear = tex2D(_SnowTex, uvS1).rgb;
-                    half3 sFar = tex2D(_SnowTex, uvS2).rgb;
-                    half3 snowPhoto = lerp(sNear, sFar, (half)0.32 + distT * (half)0.38);
+                    float2 uvST1 = wp.xz * 0.019 + float2(0.11, 0.27);
+                    float2 uvST2 = rotXZ * 0.009 + float2(0.19, 0.63);
+                    half3 sTopNear = tex2D(_SnowTex, uvST1).rgb;
+                    half3 sTopFar = tex2D(_SnowTex, uvST2).rgb;
+                    half sTopFarLum = dot(sTopFar, half3(0.299, 0.587, 0.114));
+                    half3 snowTopPhoto = lerp(sTopNear * lerp((half)0.84, (half)1.16, sTopFarLum), sTopFar, (half)0.22 + distT * (half)0.30);
+
+                    float2 uvSC1 = uvR1 * 0.56 + float2(0.17, 0.41);
+                    float2 uvSC2 = uvR2 * 0.68 + float2(0.61, 0.13);
+                    half3 sCliff1 = tex2D(_SnowTex, uvSC1).rgb;
+                    half3 sCliff2 = tex2D(_SnowTex, uvSC2).rgb;
+                    half sCliff1Lum = dot(sCliff1, half3(0.299, 0.587, 0.114));
+                    half sCliff2Lum = dot(sCliff2, half3(0.299, 0.587, 0.114));
+                    half3 snowCliffA = sCliff1 * lerp((half)0.86, (half)1.14, sCliff2Lum);
+                    half3 snowCliffB = sCliff2 * lerp((half)0.86, (half)1.14, sCliff1Lum);
+                    half3 snowCliffPhoto = lerp(snowCliffA, snowCliffB, rockMix);
+
+                    half snowCliffBlend = smoothstep((half)0.12, (half)0.42, slope);
+                    half3 snowPhoto = lerp(snowTopPhoto, snowCliffPhoto, snowCliffBlend);
                     half snowLum = dot(snowPhoto, half3(0.299, 0.587, 0.114));
 
-                    half3 tnS1 = UnpackNormal(tex2D(_SnowNormal, uvS1));
-                    half3 tnS2 = UnpackNormal(tex2D(_SnowNormal, uvS2));
-                    half2 tnS2Rot = half2(
-                        tnS2.x * (half)0.7986355 + tnS2.y * (half)0.6018150,
-                        -tnS2.x * (half)0.6018150 + tnS2.y * (half)0.7986355);
-                    half snowNrmMix = (half)0.35 + distT * (half)0.35;
-                    half3 tnSnow = normalize(half3(
-                        lerp(tnS1.xy, tnS2Rot, snowNrmMix),
-                        max(lerp(tnS1.z, tnS2.z, snowNrmMix), (half)0.25)));
-                    float3 snowWorldN = normalize(float3(
-                        n.x + (float)(tnSnow.x * (half)0.82),
-                        n.y * (float)tnSnow.z,
-                        n.z + (float)(tnSnow.y * (half)0.82)) + float3(0.0, 1e-5, 0.0));
+                    half3 tnST1 = UnpackNormal(tex2D(_SnowNormal, uvST1));
+                    half3 tnST2 = UnpackNormal(tex2D(_SnowNormal, uvST2));
+                    half2 tnST2Rot = half2(
+                        tnST2.x * (half)0.7986355 + tnST2.y * (half)0.6018150,
+                        -tnST2.x * (half)0.6018150 + tnST2.y * (half)0.7986355);
+                    half snowTopNrmMix = (half)0.32 + distT * (half)0.34;
+                    half3 tnSnowTop = normalize(half3(
+                        lerp(tnST1.xy, tnST2Rot, snowTopNrmMix),
+                        max(lerp(tnST1.z, tnST2.z, snowTopNrmMix), (half)0.22)));
+                    float3 tTopX = float3(1.0, 0.0, 0.0) - n * n.x;
+                    float3 tTopZ = float3(0.0, 0.0, 1.0) - n * n.z;
+                    float3 snowTopWorldN = normalize(
+                        n * max((float)tnSnowTop.z, 0.22)
+                        + tTopX * ((float)tnSnowTop.x * 1.10)
+                        + tTopZ * ((float)tnSnowTop.y * 1.10)
+                        + float3(0.0, 1e-5, 0.0));
 
-                    float gullyA = wp.x * 0.048 + wp.z * 0.036;
-                    float gullyB = wp.x * 0.032 - wp.z * 0.054;
-                    float gullyC = wp.x * 0.086 + wp.z * 0.064;
-                    float waveA = sin(gullyA + sin(gullyB * 1.45) * 1.5);
-                    float waveB = sin(gullyB * 2.35 + cos(gullyA * 1.85) * 1.25);
-                    float waveC = sin(gullyC - cos(gullyB * 1.7) * 1.1);
-                    half couloirNoise = (half)(waveA * 0.46 + waveB * 0.30 + waveC * 0.24 + ((float)rockLum - 0.5) * 1.15);
-                    half snowLineOffset = couloirNoise * (half)8.5 + (snowLum - (half)0.5) * (half)4.6;
+                    half3 tnSC1 = UnpackNormal(tex2D(_SnowNormal, uvSC1));
+                    half3 tnSC2 = UnpackNormal(tex2D(_SnowNormal, uvSC2));
+                    float3 tSC1 = tR1 / max(length(tR1), 0.20);
+                    float3 tSC2 = tR2 / max(length(tR2), 0.20);
+                    float3 vSC = vCliff / max(length(vCliff), 0.20);
+                    half snowCliffBump = (half)1.25;
+                    float3 snowCliffN1 = n * max((float)tnSC1.z, 0.22)
+                        + tSC1 * ((float)tnSC1.x * (float)snowCliffBump)
+                        + vSC * ((float)tnSC1.y * (float)snowCliffBump);
+                    float3 snowCliffN2 = n * max((float)tnSC2.z, 0.22)
+                        + tSC2 * ((float)tnSC2.x * (float)snowCliffBump)
+                        + vSC * ((float)tnSC2.y * (float)snowCliffBump);
+                    float3 snowCliffWorldN = normalize(lerp(snowCliffN1, snowCliffN2, (float)rockMix) + float3(0.0, 1e-5, 0.0));
+                    float3 snowDriftWorldN = normalize(lerp(snowTopWorldN, snowCliffWorldN, (float)snowCliffBlend) + float3(0.0, 1e-5, 0.0));
+
+                    float2 sunHoriz = sunDir.xz / max(length(sunDir.xz), 1e-4);
+                    half aspectShift = (half)clamp(-dot(n.xz, sunHoriz) * 1.8, -1.8, 1.8);
+
+                    float chuteA = sin(wp.x * 0.135 + wp.z * 0.105 + (float)rockLum * 2.2);
+                    float chuteB = sin(wp.x * 0.195 - wp.z * 0.165 - (float)strataMask * 1.6);
+                    float chuteC = cos(wp.x * 0.275 + wp.z * 0.225 + chuteA * 0.85);
+                    half couloirSignal = (half)(chuteA * 0.45 + chuteB * 0.35 + chuteC * 0.20);
+                    half rockChannel = ((half)0.52 - rockLum) * (half)2.4;
+                    half couloirShift = clamp(couloirSignal * (half)1.85 + rockChannel * (half)1.05, (half)-2.8, (half)2.8);
+                    half snowLineOffset = clamp(aspectShift + couloirShift, (half)-3.5, (half)3.5);
 
                     half heightAboveSnow = (half)(wp.y - _SnowLineHeight);
-                    half altSnow = smoothstep((half)-3.5, (half)8.5, heightAboveSnow + snowLineOffset);
+                    half altSnow = smoothstep((half)-1.4, (half)3.6, heightAboveSnow + snowLineOffset);
 
                     half cragSlope = saturate((half)(1.0 - rockWorldN.y));
-                    half effectiveSlope = max(slope, lerp(slope, cragSlope, (half)0.68));
-                    half rockRib = saturate((half)(0.5 + 0.5 * sin(wp.x * 0.072 - wp.z * 0.058 + (float)rockLum * 4.8))) * smoothstep((half)0.12, (half)0.32, effectiveSlope);
-                    half sheerShed = (half)1.0 - smoothstep((half)0.24, (half)0.40, effectiveSlope + rockRib * (half)0.12);
-                    half snowSlopeLimit = lerp((half)0.18, (half)0.35, saturate(altSnow * (half)1.15));
-                    half cragBreakup = (rockLum - (half)0.48) * (half)0.18 + rockRib * (half)0.11;
-                    half snowSlopeMask = sheerShed * ((half)1.0 - smoothstep(snowSlopeLimit - (half)0.12, snowSlopeLimit, effectiveSlope + cragBreakup));
-                    half summitPatch = smoothstep((half)14.0, (half)32.0, heightAboveSnow) * ((half)1.0 - smoothstep((half)0.32, (half)0.46, effectiveSlope + rockRib * (half)0.14)) * (half)0.52;
-                    half combinedSnowCov = saturate(max(altSnow * snowSlopeMask, summitPatch));
+                    half effectiveSlope = lerp(slope, cragSlope, (half)0.55) + max(cragSlope - slope, (half)0.0) * (half)0.22;
 
-                    half snowMask = smoothstep((half)0.08, (half)0.58, saturate(combinedSnowCov * _SnowCoverage * outerMask));
-                    float3 snowN = normalize(lerp(rockWorldN, snowWorldN, saturate(snowMask * (half)1.35)) + float3(0.0, 1e-5, 0.0));
+                    float ribWaveA = abs(sin(wp.x * 0.095 - wp.z * 0.078 + (float)rockLum * 3.6));
+                    float ribWaveB = abs(sin(wp.x * 0.145 + wp.z * 0.122 - (float)strataMask * 2.1));
+                    half rockRib = smoothstep((half)0.58, (half)0.92, (half)(ribWaveA * 0.62 + ribWaveB * 0.38))
+                        * smoothstep((half)0.10, (half)0.26, effectiveSlope);
 
-                    half snowNdotL = saturate((half)dot(snowN, sunDir));
-                    half snowSunTerm = smoothstep((half)0.02, (half)0.82, snowNdotL);
-                    half snowSkyOcc = saturate((half)(snowN.y * 0.5 + 0.5));
-                    half snowAO = lerp((half)0.74, (half)1.08, saturate(snowLum * (half)1.35)) * lerp((half)0.82, (half)1.08, snowSkyOcc);
-                    half3 snowAlbedo = _SnowColor.rgb * lerp(half3(0.86, 0.89, 0.94), snowPhoto * (half)1.10, (half)0.62);
+                    half ledgeShelf = smoothstep((half)0.48, (half)0.78, strataMask)
+                        * ((half)1.0 - smoothstep((half)0.24, (half)0.36, slope));
+                    half gullyRetain = saturate(couloirSignal * (half)0.5 + (half)0.5)
+                        * smoothstep((half)0.68, (half)0.28, rockLum);
 
+                    half highAltT = saturate(heightAboveSnow * (half)0.045);
+                    half slopeLimit = lerp((half)0.24, (half)0.34, highAltT)
+                        + ledgeShelf * (half)0.055
+                        + gullyRetain * (half)0.040
+                        - rockRib * (half)0.085;
+                    half fractureBias = (rockLum - (half)0.48) * (half)0.11 - (strataMask - (half)0.5) * (half)0.05;
+                    half slopeSignal = slopeLimit - (effectiveSlope + fractureBias);
+                    half sheerShed = (half)1.0 - smoothstep((half)0.28, (half)0.38, effectiveSlope + rockRib * (half)0.07 - ledgeShelf * (half)0.03);
+                    half snowSlopeMask = sheerShed * smoothstep((half)-0.035, (half)0.045, slopeSignal);
+
+                    half summitBand = smoothstep((half)10.0, (half)24.0, heightAboveSnow)
+                        * saturate(ledgeShelf * (half)0.85 + gullyRetain * (half)0.65)
+                        * ((half)1.0 - smoothstep((half)0.31, (half)0.40, effectiveSlope + rockRib * (half)0.09));
+
+                    half rawSnow = saturate(max(altSnow * snowSlopeMask, summitBand) * _SnowCoverage * outerMask);
+                    half fractureEdge = (strataMask - (half)0.5) * (half)0.16 + ((half)0.5 - rockLum) * (half)0.22;
+                    half snowMask = smoothstep((half)0.26, (half)0.50, rawSnow + fractureEdge * smoothstep((half)0.04, (half)0.32, rawSnow));
+
+                    half snowThickness = saturate(
+                        snowMask
+                        * ((half)1.0 - smoothstep((half)0.12, (half)0.36, effectiveSlope) * (half)0.52)
+                        * lerp((half)0.70, (half)1.05, gullyRetain));
+                    half rockInherit = lerp((half)0.60, (half)0.44, snowThickness);
+                    float3 snowN = normalize(lerp(snowDriftWorldN, rockWorldN, (float)rockInherit) + float3(0.0, 1e-5, 0.0));
+
+                    half rawSnowNdotL = (half)dot(snowN, sunDir);
+                    half snowNdotL = saturate(rawSnowNdotL);
+                    half snowDirectMask = smoothstep((half)-0.06, (half)0.44, rawSnowNdotL);
+                    half snowLee = saturate(-rawSnowNdotL * (half)1.25 + (half)0.15);
+                    half snowSkyOcc = saturate((half)(snowN.y * 0.55 + 0.45));
+
+                    half rockCreaseAO = lerp((half)0.68, (half)1.08, saturate(rockLum * (half)1.55));
+                    half snowTexAO = lerp((half)0.78, (half)1.10, saturate((snowLum - (half)0.32) * (half)1.52));
+                    half snowAO = snowTexAO * lerp((half)1.0, rockCreaseAO, rockInherit) * lerp((half)0.78, (half)1.08, snowSkyOcc);
+
+                    half3 snowAlbedo = _SnowColor.rgb * lerp(half3(0.88, 0.91, 0.96), snowPhoto * (half)1.14, (half)0.88);
                     half ambientLum = dot(_AmbientColor.rgb, half3(0.299, 0.587, 0.114));
-                    half3 snowAmbient = _SnowShadowColor.rgb * lerp((half)0.64, (half)1.08, saturate(ambientLum * (half)1.80));
-                    half3 snowDirect = _SunColor.rgb * (snowNdotL * (half)0.82 + snowSunTerm * (half)0.24);
-                    half3 snowLit = snowAlbedo * (snowAmbient * lerp((half)0.96, (half)0.36, snowSunTerm) + snowDirect) * snowAO;
+                    half shadowDepth = lerp((half)0.92, (half)0.54, snowLee);
+                    half3 snowShadow = _SnowShadowColor.rgb
+                        * lerp((half)0.74, (half)1.18, saturate(ambientLum * (half)1.65))
+                        * shadowDepth
+                        * lerp((half)0.86, (half)1.18, snowSkyOcc);
+                    half3 snowDirect = _SunColor.rgb * (snowNdotL * (half)0.86 + snowDirectMask * (half)0.58);
+
+                    float3 halfVec = normalize(sunDir + viewDir + float3(0.0, 1e-4, 0.0));
+                    half snowSpecBase = pow(max((half)0.0001, saturate((half)dot(snowN, halfVec))), (half)36.0);
+                    half snowCrystalGlint = pow(max((half)0.0001, saturate((half)dot(snowDriftWorldN, halfVec))), (half)72.0);
+                    half glintMask = saturate(snowDirectMask * (half)1.25) * lerp((half)0.55, (half)1.35, saturate(snowLum * (half)1.15));
+                    half3 snowSpec = _SunColor.rgb * (snowSpecBase * (half)0.24 + snowCrystalGlint * (half)0.38) * glintMask;
+
+                    half3 snowLit = snowAlbedo * (snowShadow * lerp((half)1.0, (half)0.16, snowDirectMask) + snowDirect) * snowAO + snowSpec;
 
                     half snowFresnel = pow(max((half)0.0001, saturate((half)(1.0 - dot(snowN, viewDir)))), (half)2.4);
-                    half peakAltBoost = saturate(heightAboveSnow * (half)0.05 + (half)0.32);
-                    half alpenglowMask = saturate(snowNdotL * (half)0.88 + snowFresnel * sunBack * (half)0.52) * peakAltBoost;
-                    snowLit += _AlpenglowColor.rgb * (alpenglowMask * _AlpenglowStrength * lerp((half)0.78, (half)1.18, snowLum));
+                    half peakAltBoost = saturate(heightAboveSnow * (half)0.055 + (half)0.28);
+                    half alpenglowMask = saturate(smoothstep((half)0.0, (half)0.45, rawSnowNdotL) * (half)0.92 + snowFresnel * sunBack * snowDirectMask * (half)0.45) * peakAltBoost;
+                    snowLit += _AlpenglowColor.rgb * (alpenglowMask * _AlpenglowStrength * lerp((half)0.80, (half)1.18, snowLum));
 
                     half snowMoonFacing = saturate((half)(dot(snowN, sunDir) * 0.65 + 0.35));
                     half snowTopSlope = smoothstep((half)0.28, (half)0.88, (half)snowN.y);
@@ -300,9 +376,16 @@ Shader "TreadShred/AridTerrain"
 
                     snowLit = SoftHighlightRollOff(snowLit);
 
-                    half snowEdgeWet = saturate(altSnow * ((half)1.0 - snowMask) * (half)1.45);
-                    lit *= lerp((half)1.0, (half)0.72, snowEdgeWet * _SnowCoverage);
+                    half alpineRockMask = saturate(altSnow * ((half)1.0 - snowMask) * _SnowCoverage * outerMask);
+                    lit *= lerp(half3(1.0, 1.0, 1.0), half3(0.66, 0.69, 0.76), alpineRockMask * (half)0.78);
+
+                    half borderZone = saturate(smoothstep((half)0.06, (half)0.34, rawSnow) * ((half)1.0 - snowMask));
+                    half creviceFrost = smoothstep((half)0.54, (half)0.24, rockLum) * smoothstep((half)0.34, (half)0.68, strataMask * (half)0.65 + (half)0.35);
+                    half frostDust = saturate(borderZone * (creviceFrost * (half)0.62 + (half)0.10)) * _SnowCoverage;
+                    lit = lerp(lit, snowLit * (half)0.88, frostDust * (half)0.45);
+
                     lit = lerp(lit, snowLit, snowMask);
+                    snowPeakMask = saturate(altSnow * outerMask * _SnowCoverage);
                 }
 
                 half aerialDist = smoothstep((half)105.0, (half)345.0, (half)viewDist);
@@ -310,6 +393,7 @@ Shader "TreadShred/AridTerrain"
                 half valleyMist = smoothstep((half)82.0, (half)225.0, (half)viewDist) * ((half)1.0 - smoothstep((half)0.04, (half)0.46, altT)) * (half)0.30;
                 half valleyBias = lerp((half)1.02, (half)0.22, altT);
                 half aerialT = saturate((max(aerialDist, aerialRadial * (half)0.76) * valleyBias + valleyMist) * _AerialStrength * (half)0.68);
+                aerialT *= lerp((half)1.0, (half)0.48, snowPeakMask);
                 lit = lerp(lit, _AerialColor.rgb, aerialT);
 
                 fixed4 finalCol = fixed4(saturate(lit), 1.0);
