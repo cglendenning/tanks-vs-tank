@@ -11,6 +11,8 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private const string SkyShaderResource = "Shaders/TreadShredHorizonSky";
     private const string TerrainShaderName = "TreadShred/AridTerrain";
     private const string TerrainShaderResource = "Shaders/TreadShredAridTerrain";
+    private const string GroundBlendShaderName = "TreadShred/GroundBlend";
+    private const string GroundBlendShaderResource = "Shaders/TreadShredGroundBlend";
     private const string FoliageShaderName = "TreadShred/DesertFoliage";
     private const string FoliageShaderResource = "Shaders/TreadShredDesertFoliage";
     private const string DecalShaderName = "TreadShred/Decal";
@@ -27,12 +29,17 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
     private static readonly float[] InnerExtraDistances =
     {
-        5f, 12f, 22f, 34f, 48f, 64f, 82f
+        5f, 12f, 22f, 32f, 42f
+    };
+
+    private static readonly float[] BlendExtraDistances =
+    {
+        42f, 50f, 60f, 72f, 86f
     };
 
     private static readonly float[] OuterExtraDistances =
     {
-        46f, 58f, 76f, 98f, 120f, 140f, 152f, 164f, 176f, 188f, 200f, 211f, 222f, 233f, 244f, 255f, 266f, 277f, 288f, 300f
+        41.4f, 42f, 52f, 66f, 84f, 106f, 126f, 140f, 152f, 164f, 176f, 188f, 200f, 211f, 222f, 233f, 244f, 255f, 268f, 294f
     };
 
     private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -50,6 +57,12 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private static readonly int MoonParamsId = Shader.PropertyToID("_MoonParams");
     private static readonly int CloudSpeedId = Shader.PropertyToID("_CloudSpeed");
     private static readonly int DetailTexId = Shader.PropertyToID("_DetailTex");
+    private static readonly int FloorTexId = Shader.PropertyToID("_FloorTex");
+    private static readonly int FloorColorId = Shader.PropertyToID("_FloorColor");
+    private static readonly int FloorUVParamsId = Shader.PropertyToID("_FloorUVParams");
+    private static readonly int FloorSunDirId = Shader.PropertyToID("_FloorSunDir");
+    private static readonly int FloorSunColorId = Shader.PropertyToID("_FloorSunColor");
+    private static readonly int FloorAmbientColorId = Shader.PropertyToID("_FloorAmbientColor");
     private static readonly int RockTexId = Shader.PropertyToID("_RockTex");
     private static readonly int DetailNormalId = Shader.PropertyToID("_DetailNormal");
     private static readonly int RockNormalId = Shader.PropertyToID("_RockNormal");
@@ -95,6 +108,8 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private Transform skyDomeTransform;
     private Camera cachedCamera;
     private Material innerTerrainMaterial;
+    private Material blendTerrainMaterial;
+    private Material outerTerrainMaterial;
     private Renderer arenaFloorRenderer;
     private Material lastSyncedFloorMaterial;
     private Texture lastSyncedFloorTexture;
@@ -811,8 +826,17 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var outerTexture = BuildOuterRidgeTexture();
         createdTextures.Add(outerTexture);
 
-        var outerMat = CreateAridTerrainMaterial(outerTexture);
-        CreateMeshObject("BackdropTerrainOuter", outerMesh, outerMat, false);
+        outerTerrainMaterial = CreateAridTerrainMaterial(outerTexture);
+        CreateMeshObject("BackdropTerrainOuter", outerMesh, outerTerrainMaterial, false);
+
+        var blendShader = TreadShredShaders.Load(GroundBlendShaderName, GroundBlendShaderResource);
+        if (blendShader != null)
+        {
+            var blendMesh = BuildGroundBlendSkirtMesh();
+            createdMeshes.Add(blendMesh);
+            blendTerrainMaterial = CreateGroundBlendMaterial(blendShader);
+            CreateMeshObject("BackdropTerrainBlend", blendMesh, blendTerrainMaterial, true);
+        }
     }
 
     private static string DetailTerrainResourceForGround(int ground)
@@ -877,6 +901,34 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             if (detailTex != null)
                 mat.SetTexture(DetailTexId, detailTex);
         }
+        var floorSizeX = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.x) : innerHalfX * 2f;
+        var floorSizeZ = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.z) : innerHalfZ * 2f;
+        var floorMinX = hasFloorBounds ? floorBounds.min.x : arenaCenter.x - innerHalfX;
+        var floorMinZ = hasFloorBounds ? floorBounds.min.z : arenaCenter.z - innerHalfZ;
+        var uvScaleX = GroundRules.TilingX / floorSizeX;
+        var uvScaleZ = GroundRules.TilingY / floorSizeZ;
+        if (mat.HasProperty(FloorTexId))
+        {
+            var groundTex = Resources.Load<Texture2D>(GroundRules.ResourcePath(currentGround));
+            if (groundTex != null)
+                mat.SetTexture(FloorTexId, groundTex);
+        }
+        if (mat.HasProperty(FloorColorId))
+        {
+            var floorColor = Color.white;
+            if (arenaFloorRenderer != null && arenaFloorRenderer.sharedMaterial != null && arenaFloorRenderer.sharedMaterial.HasProperty(ColorId))
+                floorColor = arenaFloorRenderer.sharedMaterial.GetColor(ColorId);
+            mat.SetColor(FloorColorId, floorColor);
+        }
+        if (mat.HasProperty(FloorUVParamsId))
+            mat.SetVector(FloorUVParamsId, new Vector4(floorMinX, floorMinZ, uvScaleX, uvScaleZ));
+        var floorLightDir = -(Quaternion.Euler(timeOfDay.LightEuler) * Vector3.forward);
+        if (mat.HasProperty(FloorSunDirId))
+            mat.SetVector(FloorSunDirId, new Vector4(floorLightDir.x, floorLightDir.y, floorLightDir.z, 0f));
+        if (mat.HasProperty(FloorSunColorId))
+            mat.SetColor(FloorSunColorId, timeOfDay.LightColor * timeOfDay.LightIntensity);
+        if (mat.HasProperty(FloorAmbientColorId))
+            mat.SetColor(FloorAmbientColorId, timeOfDay.AmbientColor);
         if (mat.HasProperty(DetailNormalId))
         {
             var detailNormal = ResolveTerrainTexture(DetailNormalResourceForGround(currentGround));
@@ -978,6 +1030,109 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         return mat;
     }
 
+    private Material CreateGroundBlendMaterial(Shader blendShader)
+    {
+        var mat = new Material(blendShader)
+        {
+            name = "BackdropGroundBlendMat",
+            enableInstancing = true
+        };
+        var groundTex = Resources.Load<Texture2D>(GroundRules.ResourcePath(currentGround));
+        if (groundTex != null)
+            mat.mainTexture = groundTex;
+        mat.mainTextureScale = Vector2.one;
+        mat.mainTextureOffset = Vector2.zero;
+
+        var floorMat = arenaFloorRenderer != null ? arenaFloorRenderer.sharedMaterial : null;
+        if (floorMat != null)
+        {
+            if (floorMat.HasProperty(ColorId) && mat.HasProperty(ColorId))
+                mat.SetColor(ColorId, floorMat.GetColor(ColorId));
+            if (floorMat.HasProperty(GlossinessId) && mat.HasProperty(GlossinessId))
+                mat.SetFloat(GlossinessId, floorMat.GetFloat(GlossinessId));
+            if (floorMat.HasProperty(MetallicId) && mat.HasProperty(MetallicId))
+                mat.SetFloat(MetallicId, floorMat.GetFloat(MetallicId));
+        }
+
+        createdMaterials.Add(mat);
+        return mat;
+    }
+
+    private Mesh BuildGroundBlendSkirtMesh()
+    {
+        var ringCount = BlendExtraDistances.Length;
+        var cols = TerrainSectors + 1;
+        var vertices = new Vector3[ringCount * cols];
+        var uvs = new Vector2[ringCount * cols];
+        var colors = new Color32[ringCount * cols];
+        var triangles = new int[(ringCount - 1) * TerrainSectors * 6];
+
+        var floorSizeX = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.x) : innerHalfX * 2f;
+        var floorSizeZ = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.z) : innerHalfZ * 2f;
+        var floorMinX = hasFloorBounds ? floorBounds.min.x : arenaCenter.x - innerHalfX;
+        var floorMinZ = hasFloorBounds ? floorBounds.min.z : arenaCenter.z - innerHalfZ;
+        var uvScaleX = GroundRules.TilingX / floorSizeX;
+        var uvScaleZ = GroundRules.TilingY / floorSizeZ;
+
+        var startExtra = BlendExtraDistances[0];
+        var spanExtra = BlendExtraDistances[ringCount - 1] - startExtra;
+
+        for (var r = 0; r < ringCount; r++)
+        {
+            var extra = BlendExtraDistances[r];
+            var t = (extra - startExtra) / spanExtra;
+            var alpha = 1f - (t * t * (3f - 2f * t));
+            var alphaByte = (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha) * 255f);
+            var col = new Color32(255, 255, 255, alphaByte);
+            var lift = Mathf.Lerp(0.005f, 0.05f, t);
+
+            for (var s = 0; s <= TerrainSectors; s++)
+            {
+                var angle = (float)s / TerrainSectors * Mathf.PI * 2f;
+                var pos = SampleFloorOutwardPoint(angle, extra);
+                var y = r == 0
+                    ? SampleInnerTerrainHeight(pos.x, pos.z, extra, angle) + lift
+                    : SampleOuterRidgeHeight(pos.x, pos.z, extra, angle) + lift;
+                var idx = r * cols + s;
+                vertices[idx] = new Vector3(pos.x, y, pos.z);
+                uvs[idx] = new Vector2((pos.x - floorMinX) * uvScaleX, (pos.z - floorMinZ) * uvScaleZ);
+                colors[idx] = col;
+            }
+        }
+
+        var ti = 0;
+        for (var r = 0; r < ringCount - 1; r++)
+        {
+            for (var s = 0; s < TerrainSectors; s++)
+            {
+                var v00 = r * cols + s;
+                var v01 = r * cols + s + 1;
+                var v10 = (r + 1) * cols + s;
+                var v11 = (r + 1) * cols + s + 1;
+
+                triangles[ti++] = v00;
+                triangles[ti++] = v01;
+                triangles[ti++] = v11;
+                triangles[ti++] = v00;
+                triangles[ti++] = v11;
+                triangles[ti++] = v10;
+            }
+        }
+
+        var mesh = new Mesh
+        {
+            name = "BackdropTerrainBlendMesh",
+            vertices = vertices,
+            uv = uvs,
+            colors32 = colors,
+            triangles = triangles
+        };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
+        return mesh;
+    }
+
     private void SyncInnerTerrainMaterialWithFloor()
     {
         if (innerTerrainMaterial == null || arenaFloorRenderer == null)
@@ -1000,13 +1155,39 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             lastSyncedFloorMaterial = floorMat;
             lastSyncedFloorTexture = floorTex;
             if (floorTex != null)
+            {
                 innerTerrainMaterial.mainTexture = floorTex;
-            if (floorMat.HasProperty(ColorId) && innerTerrainMaterial.HasProperty(ColorId))
-                innerTerrainMaterial.SetColor(ColorId, floorMat.GetColor(ColorId));
-            if (floorMat.HasProperty(GlossinessId) && innerTerrainMaterial.HasProperty(GlossinessId))
-                innerTerrainMaterial.SetFloat(GlossinessId, floorMat.GetFloat(GlossinessId));
-            if (floorMat.HasProperty(MetallicId) && innerTerrainMaterial.HasProperty(MetallicId))
-                innerTerrainMaterial.SetFloat(MetallicId, floorMat.GetFloat(MetallicId));
+                if (blendTerrainMaterial != null)
+                    blendTerrainMaterial.mainTexture = floorTex;
+                if (outerTerrainMaterial != null && outerTerrainMaterial.HasProperty(FloorTexId))
+                    outerTerrainMaterial.SetTexture(FloorTexId, floorTex);
+            }
+            if (floorMat.HasProperty(ColorId))
+            {
+                var floorColor = floorMat.GetColor(ColorId);
+                if (innerTerrainMaterial.HasProperty(ColorId))
+                    innerTerrainMaterial.SetColor(ColorId, floorColor);
+                if (blendTerrainMaterial != null && blendTerrainMaterial.HasProperty(ColorId))
+                    blendTerrainMaterial.SetColor(ColorId, floorColor);
+                if (outerTerrainMaterial != null && outerTerrainMaterial.HasProperty(FloorColorId))
+                    outerTerrainMaterial.SetColor(FloorColorId, floorColor);
+            }
+            if (floorMat.HasProperty(GlossinessId))
+            {
+                var gloss = floorMat.GetFloat(GlossinessId);
+                if (innerTerrainMaterial.HasProperty(GlossinessId))
+                    innerTerrainMaterial.SetFloat(GlossinessId, gloss);
+                if (blendTerrainMaterial != null && blendTerrainMaterial.HasProperty(GlossinessId))
+                    blendTerrainMaterial.SetFloat(GlossinessId, gloss);
+            }
+            if (floorMat.HasProperty(MetallicId))
+            {
+                var metallic = floorMat.GetFloat(MetallicId);
+                if (innerTerrainMaterial.HasProperty(MetallicId))
+                    innerTerrainMaterial.SetFloat(MetallicId, metallic);
+                if (blendTerrainMaterial != null && blendTerrainMaterial.HasProperty(MetallicId))
+                    blendTerrainMaterial.SetFloat(MetallicId, metallic);
+            }
             innerTerrainMaterial.mainTextureScale = Vector2.one;
             innerTerrainMaterial.mainTextureOffset = Vector2.zero;
         }
@@ -1047,20 +1228,20 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 if (r == 0)
                 {
                     radial = skirtInner;
-                    worldY = floorY - 0.14f;
+                    worldY = floorY - 0.08f;
                 }
                 else if (r == 1)
                 {
-                    radial = floorDist + 0.6f;
-                    worldY = floorY - 0.02f;
+                    radial = floorDist + 0.1f;
+                    worldY = floorY - 0.004f;
                 }
                 else if (r == 2)
                 {
-                    radial = floorDist + 2.8f;
+                    radial = floorDist + 3.2f;
                     var wx = arenaCenter.x + dirX * radial;
                     var wz = arenaCenter.z + dirZ * radial;
                     var swell = ValueNoise(wx * 0.08f + terrainPhaseA, wz * 0.08f + terrainPhaseB);
-                    worldY = floorY + (swell * 0.35f - 0.05f) * southMask;
+                    worldY = floorY + (swell * 0.24f - 0.03f) * southMask;
                 }
                 else
                 {
@@ -1123,15 +1304,19 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         for (var r = 0; r < ringCount; r++)
         {
             var extra = OuterExtraDistances[r];
-            var v = (extra - minExtra) / spanExtra;
+            var v = Mathf.Clamp01((extra - 42f) / Mathf.Max(1f, OuterExtraDistances[ringCount - 1] - 42f));
             for (var s = 0; s <= OuterTerrainSectors; s++)
             {
                 var u = (float)s / OuterTerrainSectors;
                 var angle = u * Mathf.PI * 2f;
                 var pos = SampleFloorOutwardPoint(angle, extra);
-                var y = SampleOuterRidgeHeight(pos.x, pos.z, extra, angle);
+                float y;
                 if (r == 0)
-                    y = SampleInnerTerrainHeight(pos.x, pos.z, extra, angle) - 1.1f;
+                    y = SampleInnerTerrainHeight(pos.x, pos.z, extra, angle) - 0.02f;
+                else if (r == 1)
+                    y = SampleInnerTerrainHeight(pos.x, pos.z, extra, angle);
+                else
+                    y = SampleOuterRidgeHeight(pos.x, pos.z, extra, angle);
 
                 var idx = r * cols + s;
                 vertices[idx] = new Vector3(pos.x, y, pos.z);
@@ -2281,34 +2466,19 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             extra = Mathf.Max(0f, extra + (radial - predicted));
         }
 
-        if (extra <= 2.8f)
+        if (extra <= 3.2f)
         {
             var southMask = ComputeSouthMask(dirZ, 6f);
             var swell = ValueNoise(worldX * 0.08f + terrainPhaseA, worldZ * 0.08f + terrainPhaseB);
-            var ring2Y = floorY + (swell * 0.35f - 0.05f) * southMask;
-            var t = Mathf.Clamp01((extra - 0.6f) / 2.2f);
-            return Mathf.Lerp(floorY - 0.02f, ring2Y, t);
+            var ring2Y = floorY + (swell * 0.24f - 0.03f) * southMask;
+            var t = Mathf.Clamp01((extra - 0.1f) / 3.1f);
+            return Mathf.Lerp(floorY - 0.004f, ring2Y, t);
         }
 
-        var innerY = SampleInnerTerrainHeight(worldX, worldZ, extra, angle);
-        var outerStartExtra = OuterExtraDistances[0];
-        var outerBlendExtra = OuterExtraDistances[1];
-        if (extra <= outerStartExtra)
-            return innerY;
+        if (extra <= 42f)
+            return SampleInnerTerrainHeight(worldX, worldZ, extra, angle);
 
-        var outerY = SampleOuterRidgeHeight(worldX, worldZ, extra, angle);
-        if (extra < outerBlendExtra)
-        {
-            var outerStart = SampleInnerTerrainHeight(worldX, worldZ, outerStartExtra, angle) - 1.1f;
-            var blendT = (extra - outerStartExtra) / (outerBlendExtra - outerStartExtra);
-            var blendedOuter = Mathf.Lerp(outerStart, outerY, blendT);
-            return Mathf.Max(innerY, blendedOuter);
-        }
-
-        if (extra <= 82f)
-            return Mathf.Max(innerY, outerY);
-
-        return outerY;
+        return SampleOuterRidgeHeight(worldX, worldZ, extra, angle);
     }
 
     private bool IsValidFloraPosition(float worldX, float worldZ, float footprintRadius)

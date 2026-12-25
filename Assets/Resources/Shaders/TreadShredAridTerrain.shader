@@ -3,6 +3,12 @@ Shader "TreadShred/AridTerrain"
     Properties
     {
         _MainTex ("Macro Terrain", 2D) = "white" {}
+        _FloorTex ("Inner Ground Photo", 2D) = "gray" {}
+        _FloorColor ("Inner Ground Color", Color) = (1, 1, 1, 1)
+        _FloorUVParams ("Inner Ground UV Params", Vector) = (0, 0, 0.1, 0.1)
+        _FloorSunDir ("Inner Ground Sun Dir", Vector) = (0, 0.7, 0.7, 0)
+        _FloorSunColor ("Inner Ground Sun Color", Color) = (1, 1, 1, 1)
+        _FloorAmbientColor ("Inner Ground Ambient Color", Color) = (0.4, 0.4, 0.4, 1)
         _DetailTex ("Soil Slope Photo", 2D) = "gray" {}
         _RockTex ("Cliff Rock Photo", 2D) = "gray" {}
         _DetailNormal ("Soil Normal", 2D) = "bump" {}
@@ -42,6 +48,12 @@ Shader "TreadShred/AridTerrain"
 
             sampler2D _MainTex;
             float4 _MainTex_ST;
+            sampler2D _FloorTex;
+            fixed4 _FloorColor;
+            float4 _FloorUVParams;
+            float4 _FloorSunDir;
+            fixed4 _FloorSunColor;
+            fixed4 _FloorAmbientColor;
             sampler2D _DetailTex;
             sampler2D _RockTex;
             sampler2D _DetailNormal;
@@ -236,6 +248,14 @@ Shader "TreadShred/AridTerrain"
                 half topSlope = smoothstep((half)0.32, (half)0.92, (half)detailN.y);
                 half moonSheen = (topSlope * (half)0.26 + fresnel * (half)0.48) * moonFacing * lerp((half)0.55, (half)1.20, photoLum);
                 lit += _MoonGlowColor.rgb * (moonSheen * _MoonGlowStrength * lerp((half)0.12, (half)1.0, ridgeMask));
+
+                float2 floorUv = (wp.xz - _FloorUVParams.xy) * _FloorUVParams.zw;
+                half3 floorPhoto = tex2D(_FloorTex, floorUv).rgb * _FloorColor.rgb;
+                half floorNdotL = saturate((half)dot(n, normalize(_FloorSunDir.xyz + float3(0.0, 1e-5, 0.0))));
+                half3 floorLit = floorPhoto * (_FloorAmbientColor.rgb + _FloorSunColor.rgb * floorNdotL) * (half)0.46;
+                half hillEdgeNoise = (detailLum - (half)0.5) * (half)0.09 + (rockLum - (half)0.5) * (half)0.08;
+                half groundToHill = smoothstep((half)0.04, (half)0.30, (half)i.uv.y + hillEdgeNoise * smoothstep((half)0.0, (half)0.06, (half)i.uv.y) + slope * (half)0.36 * smoothstep((half)0.0, (half)0.06, (half)i.uv.y));
+                lit = lerp(floorLit, lit, groundToHill);
 
                 half snowPeakMask = (half)0.0;
                 if (_SnowCoverage > (half)0.001)
