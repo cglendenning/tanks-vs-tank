@@ -1,8 +1,8 @@
-name: Organic YouTube Shorts Cadence
+name: Organic Multi-Platform Shorts Engine
 
 on:
   schedule:
-    - cron: '0 18 * * 2,4,6'
+    - cron: '0 16,23 * * *'
   workflow_dispatch:
     inputs:
       post_id:
@@ -25,17 +25,26 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Publish next organic Short
+      - name: Install media tools
+        run: |
+          python3 -m pip install --quiet pillow
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          fi
+
+      - name: Render unique Short and publish to all configured channels
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+          TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           ORGANIC_WEBHOOK_URL: ${{ secrets.ORGANIC_WEBHOOK_URL }}
         run: |
-          ARGS="--target youtube"
-          if [ -n "$ORGANIC_WEBHOOK_URL" ]; then
-            ARGS="--target all"
-          fi
+          ARGS="--target auto"
           if [ -n "${{ github.event.inputs.post_id }}" ]; then
             ARGS="$ARGS --post-id ${{ github.event.inputs.post_id }}"
           fi
