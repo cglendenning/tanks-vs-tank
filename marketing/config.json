@@ -1,6 +1,11 @@
 {
   "slug": "tread-shred",
   "name": "Tread Shred",
+  "youtube": {
+    "channel_id": "UCoGe6Tzeh6RRx-sGa2cIqIg",
+    "category_id": "20",
+    "made_for_kids": false
+  },
   "brand": {
     "title": "TREAD SHRED",
     "cta": "IOS APP STORE & GOOGLE PLAY",

@@ -1,48 +1,56 @@
 {
-  "updated_at": "2026-12-25T21:21:24.638504+00:00",
+  "updated_at": "2026-12-25T22:13:51.495521+00:00",
+  "settling_days": 4,
   "videos": {
-    "-H62kA02wEs": {
-      "post_id": "no-ads-offline-tank-combat-15s",
-      "persona": "ad-hating-buyer",
-      "views": 69,
+    "J6Z_lpnuxms": {
+      "post_id": "flight-mode-arcade-tank-30s",
+      "persona": "commuter-traveler",
+      "language": null,
+      "published_at": "2026-12-25T19:20:25Z",
+      "views": 3,
       "likes": 0,
       "comments": 0,
-      "engagement_rate": 0.0
-    },
-    "1XSZ8poKnY0": {
-      "post_id": "60fps-power-fantasy-30s",
-      "persona": "upgrade-grinder",
-      "views": 0,
-      "likes": 0,
-      "comments": 0,
-      "engagement_rate": 0.0
+      "engagement_rate": 0.0,
+      "privacy_status": "public",
+      "upload_status": "processed"
     },
     "xqd6ktJoPCE": {
       "post_id": "real-gameplay-no-fake-ads-15s",
       "persona": "ad-hating-buyer",
-      "views": 12,
+      "language": null,
+      "published_at": "2026-12-25T19:05:41Z",
+      "views": 19,
       "likes": 0,
       "comments": 0,
-      "engagement_rate": 0.0
+      "engagement_rate": 0.0,
+      "privacy_status": "public",
+      "upload_status": "processed"
     },
-    "J6Z_lpnuxms": {
-      "post_id": "flight-mode-arcade-tank-30s",
-      "persona": "commuter-traveler",
+    "1XSZ8poKnY0": {
+      "post_id": "60fps-power-fantasy-30s",
+      "persona": "upgrade-grinder",
+      "language": null,
+      "published_at": "2026-12-25T18:35:40Z",
       "views": 0,
       "likes": 0,
       "comments": 0,
-      "engagement_rate": 0.0
+      "engagement_rate": 0.0,
+      "privacy_status": "public",
+      "upload_status": "processed"
+    },
+    "-H62kA02wEs": {
+      "post_id": "no-ads-offline-tank-combat-15s",
+      "persona": "ad-hating-buyer",
+      "language": null,
+      "published_at": "2026-12-24T20:02:16Z",
+      "views": 69,
+      "likes": 1,
+      "comments": 0,
+      "engagement_rate": 0.014493,
+      "privacy_status": "public",
+      "upload_status": "processed"
     }
   },
-  "post_scores": {
-    "no-ads-offline-tank-combat-15s": 69.0,
-    "60fps-power-fantasy-30s": 0.0,
-    "real-gameplay-no-fake-ads-15s": 12.0,
-    "flight-mode-arcade-tank-30s": 0.0
-  },
-  "persona_scores": {
-    "ad-hating-buyer": 40.5,
-    "upgrade-grinder": 0.0,
-    "commuter-traveler": 0.0
-  }
+  "post_scores": {},
+  "persona_scores": {}
 }
