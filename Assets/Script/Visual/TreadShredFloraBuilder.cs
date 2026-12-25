@@ -8,17 +8,21 @@ public static class TreadShredFloraBuilder
         switch (ground)
         {
             case 1:
-            case 2:
-            case 8:
                 return "Flora/shrub-juniper";
+            case 2:
+                return null;
             case 3:
                 return "Flora/shrub-yucca";
-            case 5:
-                return "Flora/shrub-creosote";
-            case 6:
-                return "Flora/shrub-sagebrush";
-            default:
+            case 4:
                 return "Flora/shrub-mountainpine";
+            case 5:
+                return "Flora/accent-agave";
+            case 6:
+                return null;
+            case 7:
+                return null;
+            default:
+                return "Flora/shrub-chaparral";
         }
     }
 
@@ -27,17 +31,15 @@ public static class TreadShredFloraBuilder
         switch (ground)
         {
             case 1:
-            case 2:
-            case 8:
-                return 0.78f;
+                return 0.80f;
             case 3:
                 return 1.04f;
+            case 4:
+                return 0.78f;
             case 5:
                 return 0.84f;
-            case 6:
-                return 0.76f;
             default:
-                return 0.72f;
+                return 0.76f;
         }
     }
 
