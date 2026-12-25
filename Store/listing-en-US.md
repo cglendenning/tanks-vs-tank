@@ -12,10 +12,10 @@ against the build before every submission. Lines marked (iOS) appear only on the
 - **App Store promotional text (170):** Become unstoppable. Install and you're in battle within seconds, with your first win under a minute away. No ads, no sign-up. Every win upgrades your tank for good.
 - **App Store keywords (100):** offline,games,wifi,tanks,shooter,army,war,military,combat,arcade,action,armor,blast,battles,tactical
 
-## What's new (2.0.6)
+## What's new (2.0.7)
 
-- **App Store What's New:** Tread Shred 2.0.6 delivers sharper visuals, smoother combat, and a calmer upgrade experience: native-resolution startup bunker emblem, realistic night-only flickering 3D tower torch flames across moonlit and starlit battlefields, dramatic slow-motion tank destruction before reviving, aligned 3D arc-bomb flame trails in Horizon view, high-contrast HUD titles over bright blue skies, crisp tactile haptics on menu buttons, and a streamlined, pressure-free Armory and offer flow.
-- **Google Play release notes:** Crisp startup bunker emblem, realistic night-only flickering 3D tower torch flames, dramatic slow-motion tank destruction before revive, aligned 3D arc-bomb flame trails in Horizon view, high-contrast HUD over bright skies, tactile menu haptics, and a calmer, streamlined Armory and offer flow.
+- **App Store What's New:** Tread Shred 2.0.7 transforms every battlefield with photorealistic 2K normal-mapped hills, snow-capped alpine peaks rising behind warm desert arenas, seamless ground-to-foothill terrain blending, unique regional flora climbing the hillsides across all eight climates (including a stark Mojave rock desert), analytic bounced lighting, daytime soaring hawks, and globally synced 60 FPS bullet motion for ultra-smooth combat.
+- **Google Play release notes:** Photorealistic 2K normal-mapped hills, snow-capped alpine peaks behind desert battlefields, seamless ground-to-hill terrain blending, unique regional flora climbing the slopes across all eight climates, daytime soaring hawks, and globally synced 60 FPS bullet motion.
 
 ## Description
 

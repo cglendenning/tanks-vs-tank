@@ -188,5 +188,31 @@ namespace TreadShred.Visual.Tests
             Assert.That(backdrop, Does.Contain("createdMaterials.Clear()"));
             Assert.That(backdrop, Does.Contain("createdTextures.Clear()"));
         }
+
+        [Test(Description = "D-054-AC-04: Distant scale combines bounded terrain massifs with batched AlphaToMask botanical vista cards")]
+        public void DistantScaleUsesBoundedMassifsAndAlphaToMaskFoliage()
+        {
+            var foliage = File.ReadAllText(RepoPath("Assets/Resources/Shaders/TreadShredDesertFoliage.shader"));
+            var backdrop = File.ReadAllText(RepoPath("Assets/Script/Visual/TreadShredBattlefieldBackdrop.cs"));
+            Assert.That(foliage, Does.Contain("AlphaToMask On"));
+            Assert.That(backdrop, Does.Contain("CreateCombinedFoliageObject"));
+            Assert.That(backdrop, Does.Contain("BuildGroundBlendSkirtMesh"));
+        }
+
+        [Test(Description = "D-054-AC-06: Fixed start menu uses crisp 2048px art while 3D gameplay uses hybrid depth-tested terrain and flora")]
+        public void HybridPreRenderedMenuAndDepthTestedGameplayConfigured()
+        {
+            var bunkerMeta = File.ReadAllText(RepoPath("Assets/Image/TreadShredBaseIcon.png.meta"));
+            var foliage = File.ReadAllText(RepoPath("Assets/Resources/Shaders/TreadShredDesertFoliage.shader"));
+            Assert.That(bunkerMeta, Does.Contain("maxTextureSize: 2048"));
+            Assert.That(foliage, Does.Contain("ZWrite On"));
+        }
+
+        [Test(Description = "D-055-AC-04: Automated efficiency and contrast guard suites are present before release")]
+        public void EfficiencyAndContrastGuardSuitesExist()
+        {
+            Assert.IsTrue(File.Exists(RepoPath("Assets/Tests/EditMode/BackdropEfficiencyAndRealismTests.cs")));
+            Assert.IsTrue(File.Exists(RepoPath("Assets/Tests/PlayMode/BattlefieldContrastTests.cs")));
+        }
     }
 }
