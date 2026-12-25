@@ -387,8 +387,18 @@ def custom_pages(api):
         versions = api.call("GET", f"/v1/appCustomProductPages/{found['id']}/appCustomProductPageVersions")["data"]
         version = next((v for v in versions if v["attributes"].get("state") in ("PREPARE_FOR_SUBMISSION", "REJECTED")), None)
         if version is None:
-            print(f"{page['name']}: no editable draft ({', '.join(v['attributes'].get('state') for v in versions)}); left as it is")
-            continue
+            if any(v["attributes"].get("state") in ("WAITING_FOR_REVIEW", "IN_REVIEW") for v in versions):
+                print(f"{page['name']}: review already in flight ({', '.join(v['attributes'].get('state') for v in versions)}); left as it is")
+                continue
+            version = api.create("appCustomProductPageVersions", {}, {
+                "appCustomProductPage": {"data": {"type": "appCustomProductPages", "id": found["id"]}}
+            })
+            existing_locs = api.call("GET", f"/v1/appCustomProductPageVersions/{version['id']}/appCustomProductPageLocalizations")["data"]
+            if not any(l["attributes"]["locale"] == "en-US" for l in existing_locs):
+                api.create("appCustomProductPageLocalizations",
+                           {"locale": "en-US", "promotionalText": page["promotionalText"]},
+                           {"appCustomProductPageVersion": {"data": {"type": "appCustomProductPageVersions", "id": version["id"]}}})
+            print(f"{page['name']}: created new draft version {version['id']}")
         loc = next(l for l in api.call("GET", f"/v1/appCustomProductPageVersions/{version['id']}/appCustomProductPageLocalizations")["data"]
                    if l["attributes"]["locale"] == "en-US")
         api.call("PATCH", f"/v1/appCustomProductPageLocalizations/{loc['id']}", {"data": {"type": "appCustomProductPageLocalizations",
