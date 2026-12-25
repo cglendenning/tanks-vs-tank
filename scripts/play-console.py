@@ -144,7 +144,7 @@ def check_upload_key(auth, bundle):
 
 ROOT = Path(__file__).resolve().parent.parent
 MEDIA = ROOT / "Store/media/2.0.7/google-play"
-PROMO_VIDEO = "https://www.youtube.com/watch?v=ZADEYP1L63U"
+PROMO_VIDEO = "https://www.youtube.com/watch?v=CWjdUKr2-HQ"
 
 
 def play_listing():
