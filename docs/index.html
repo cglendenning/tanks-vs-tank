@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tread Shred — 60 FPS Offline Tank Combat Game (Zero Ads) for iOS &amp; Android</title>
+  <meta name="description" content="Play Tread Shred free on iPhone, iPad, and Android. 60 FPS offline tank battles across 120 missions, snow-capped mountain peaks, permanent upgrades, and zero ads. No Wi-Fi or sign-up required.">
+  <meta name="keywords" content="Tread Shred, offline tank game, no ads mobile game, offline iPhone game, offline Android game, 60 FPS tank battle, arcade tank game, no wifi games">
+  <link rel="canonical" href="https://cglendenning.github.io/tanks-vs-tank/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Tread Shred — 60 FPS Offline Tank Combat (Zero Ads)">
+  <meta property="og:description" content="120 offline tank missions across 8 climates, snow-capped peaks, permanent Armor/Firepower/Speed upgrades, and zero forced ads on iOS &amp; Android.">
+  <meta property="og:url" content="https://cglendenning.github.io/tanks-vs-tank/">
+  <meta property="og:image" content="https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/feature-graphic-1024x500.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Tread Shred — Zero Ads, Pure Offline Tank Combat">
+  <meta name="twitter:description" content="Drop into 60 FPS tank combat in seconds. 120 offline missions, permanent upgrades, zero ads on iOS and Android.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/feature-graphic-1024x500.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoGame",
+    "name": "Tread Shred",
+    "description": "60 FPS offline 3D tank combat game with 120 missions across 8 climates, snow-capped mountain peaks, permanent upgrades, Game Center and Google Play leaderboards, and zero ads.",
+    "genre": ["Action", "Arcade", "Shooter"],
+    "gamePlatform": ["iOS", "iPadOS", "Android"],
+    "applicationCategory": "Game",
+    "operatingSystem": "iOS 15+, Android 7.1+",
+    "playMode": "SinglePlayer",
+    "author": {
+      "@type": "Organization",
+      "name": "TGT Studios"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD",
+      "availability": "https://schema.org/InStock"
+    },
+    "image": "https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/feature-graphic-1024x500.png",
+    "trailer": {
+      "@type": "VideoObject",
+      "name": "Tread Shred 2.0.7 Official Gameplay Trailer",
+      "embedUrl": "https://www.youtube.com/embed/CWjdUKr2-HQ",
+      "thumbnailUrl": "https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/feature-graphic-1024x500.png",
+      "uploadDate": "2026-12-25"
+    },
+    "sameAs": [
+      "https://apps.apple.com/app/id1403763343",
+      "https://play.google.com/store/apps/details?id=com.tgts.tankkvstank",
+      "https://www.youtube.com/watch?v=CWjdUKr2-HQ"
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #04090C;
+      --panel: #101D23;
+      --border: #1F3540;
+      --gold: #FFB847;
+      --orange: #FF5C14;
+      --text: #FFFFFF;
+      --muted: #C7DBE0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 64px; }
+    .hero {
+      text-align: center;
+      padding: 36px 20px 28px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: radial-gradient(circle at top, #132833 0%, #060D11 70%);
+    }
+    .badge {
+      display: inline-block;
+      background: var(--orange);
+      color: #fff;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      font-size: 12px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(34px, 6vw, 56px);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .sub {
+      color: var(--gold);
+      font-size: clamp(18px, 2.6vw, 24px);
+      font-weight: 700;
+      margin: 0 0 14px;
+    }
+    .lead {
+      max-width: 720px;
+      margin: 0 auto 26px;
+      color: var(--muted);
+      font-size: 17px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 15px 28px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 16px;
+      text-decoration: none;
+      letter-spacing: 0.03em;
+      transition: transform 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-ios { background: var(--orange); color: #fff; }
+    .btn-android { background: var(--gold); color: #04090C; }
+    .video-box {
+      position: relative;
+      width: 100%;
+      max-width: 860px;
+      aspect-ratio: 16 / 9;
+      margin: 0 auto;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #000;
+    }
+    .video-box iframe { width: 100%; height: 100%; border: 0; }
+    .section-title {
+      margin: 48px 0 18px;
+      font-size: 26px;
+      text-transform: uppercase;
+      color: var(--gold);
+      letter-spacing: 0.04em;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h3 { margin: 0 0 8px; color: #fff; font-size: 18px; }
+    .card p { margin: 0; color: var(--muted); font-size: 15px; }
+    .shots {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+    .shots img {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    .faq details {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 10px;
+    }
+    .faq summary { font-weight: 700; cursor: pointer; color: #fff; }
+    .faq p { margin: 10px 0 0; color: var(--muted); }
+    footer {
+      margin-top: 52px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 24px;
+    }
+    footer a { color: var(--gold); text-decoration: none; margin: 0 10px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <div class="badge">Zero Ads &middot; 100% Offline &middot; 60 FPS</div>
+      <h1>Tread Shred</h1>
+      <p class="sub">No Ads. No Sign-Up. Pure Offline Tank Combat.</p>
+      <p class="lead">Drop into fortified 3D tank arenas in seconds. Battle armored squadrons under snow-capped mountain peaks, earn permanent Armor, Firepower, and Speed upgrades across 120 missions, and play anywhere with zero Wi-Fi and zero forced ads.</p>
+      <div class="cta-row">
+        <a class="btn btn-ios" href="https://apps.apple.com/app/id1403763343">Download on App Store (iOS)</a>
+        <a class="btn btn-android" href="https://play.google.com/store/apps/details?id=com.tgts.tankkvstank">Get it on Google Play (Android)</a>
+      </div>
+      <div class="video-box">
+        <iframe src="https://www.youtube.com/embed/CWjdUKr2-HQ" title="Tread Shred 2.0.7 Official Gameplay Trailer" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+      </div>
+    </section>
+
+    <h2 class="section-title">Why Players Switch to Tread Shred</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Zero Ads, Ever</h3>
+        <p>No 30-second commercials after you die, no banner clutter, no energy timers, and no weekly subscription traps.</p>
+      </div>
+      <div class="card">
+        <h3>True Offline Gameplay</h3>
+        <p>Built for flights, commutes, and off-grid breaks. All 120 missions and permanent upgrades run locally with no Wi-Fi or login.</p>
+      </div>
+      <div class="card">
+        <h3>120 Missions &amp; 8 Climates</h3>
+        <p>Fight across Recruit, Veteran, and Elite tiers through snow-capped peaks, golden deserts, rocky highlands, and torchlit night arenas.</p>
+      </div>
+      <div class="card">
+        <h3>Permanent Upgrades &amp; Arsenal</h3>
+        <p>Invest mission coins into permanent Armor, Firepower, and Speed upgrades, plus Overdrive, Arc Shot mortars, Triple Shot, and Homing Seekers.</p>
+      </div>
+    </div>
+
+    <h2 class="section-title">Real 2.0.7 Mobile Gameplay</h2>
+    <div class="shots">
+      <img loading="lazy" src="https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/phone/1-become-unstoppable.png" alt="Tread Shred snow-capped mountain sunset tank explosions">
+      <img loading="lazy" src="https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/phone/2-in-battle-in-seconds.png" alt="Tread Shred Mission 1 instant combat controls">
+      <img loading="lazy" src="https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/phone/3-win-your-first-battle.png" alt="Tread Shred Triple Shot desert dunes and snow peaks">
+      <img loading="lazy" src="https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/phone/4-no-ads-no-sign-up.png" alt="Tread Shred armored bunker start screen">
+      <img loading="lazy" src="https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/phone/5-upgrades-that-last.png" alt="Tread Shred permanent tank upgrades shop">
+      <img loading="lazy" src="https://raw.githubusercontent.com/cglendenning/tanks-vs-tank/main/Store/media/2.0.7/google-play/phone/6-climb-the-leaderboard.png" alt="Tread Shred Top 25 global high score leaderboard">
+    </div>
+
+    <h2 class="section-title">Frequently Asked Questions</h2>
+    <div class="faq">
+      <details open>
+        <summary>Does Tread Shred really have zero ads?</summary>
+        <p>Yes. Tread Shred contains zero ad networks and zero forced video commercials. Optional in-app purchases are available if you want extra gems or combat supply bundles, and every mission can be played without spending.</p>
+      </details>
+      <details>
+        <summary>Can I play Tread Shred offline on a flight without Wi-Fi?</summary>
+        <p>Yes. All 120 missions across Recruit, Veteran, and Elite tiers play 100% offline with zero sign-up. Leaderboards and cloud save sync automatically the next time you are online.</p>
+      </details>
+      <details>
+        <summary>Which devices support Tread Shred?</summary>
+        <p>Tread Shred runs at 60 FPS on iPhone, iPad (iOS 15+), and Android phones and tablets (Android 7.1+).</p>
+      </details>
+    </div>
+
+    <footer>
+      <p><strong>Tread Shred</strong> by TGT Studios &mdash; Free to play with optional in-app purchases.</p>
+      <p>
+        <a href="https://apps.apple.com/app/id1403763343">Apple App Store</a>
+        <a href="https://play.google.com/store/apps/details?id=com.tgts.tankkvstank">Google Play Store</a>
+        <a href="https://www.youtube.com/watch?v=CWjdUKr2-HQ">2.0.7 Trailer</a>
+      </p>
+    </footer>
+  </main>
+</body>
+</html>
