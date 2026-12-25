@@ -22,6 +22,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private const int OuterTerrainSectors = 320;
     private const int OuterTextureSize = 128;
     private const int DustWispCount = 6;
+    private const int SoaringBirdCount = 3;
     private const float DistantMpbInterval = 1f / 30f;
 
     private static readonly float[] InnerExtraDistances =
@@ -103,6 +104,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
     private int currentGround;
     private float distantMpbAccumulator;
     private DustWisp[] dustWisps;
+    private SoaringBird[] soaringBirds;
 
     private Vector3 arenaCenter;
     private float floorY;
@@ -377,6 +379,19 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         public Color BaseColor;
     }
 
+    private struct SoaringBird
+    {
+        public Transform Transform;
+        public Vector3 OrbitCenter;
+        public float OrbitRadiusX;
+        public float OrbitRadiusZ;
+        public float AltitudeAmplitude;
+        public float Angle;
+        public float AngularSpeed;
+        public float BankAngle;
+        public float Scale;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
@@ -513,8 +528,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         BuildTerrain();
         BuildDesertFlora();
         BuildDustHaze();
+        BuildSoaringBirds();
         SyncSkyDome();
         UpdateDustHaze(0f, true);
+        UpdateSoaringBirds(0f);
     }
 
     private void Start()
@@ -531,6 +548,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             SyncInnerTerrainMaterialWithFloor();
         SyncSkyDome();
         UpdateDustHaze(Time.deltaTime, false);
+        UpdateSoaringBirds(Time.deltaTime);
     }
 
     private void OnDestroy()
@@ -795,161 +813,6 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
 
         var outerMat = CreateAridTerrainMaterial(outerTexture);
         CreateMeshObject("BackdropTerrainOuter", outerMesh, outerMat, false);
-        BuildRockyOutcrops(outerMat);
-    }
-
-    private void BuildRockyOutcrops(Material terrainMat)
-    {
-        var rockDensity = FloraProfileForGround(currentGround).RockDensity;
-        var valleyClusters = Mathf.Max(8, Mathf.RoundToInt(22f * rockDensity));
-        var hillClusters = Mathf.Max(18, Mathf.RoundToInt(54f * rockDensity));
-        var totalClusters = valleyClusters + hillClusters;
-        var verts = new List<Vector3>(totalClusters * 90);
-        var normals = new List<Vector3>(totalClusters * 90);
-        var uvs = new List<Vector2>(totalClusters * 90);
-        var tris = new List<int>(totalClusters * 180);
-
-        for (var c = 0; c < valleyClusters; c++)
-        {
-            var angle = SampleVistaAngle();
-            var outward = Mathf.Lerp(10f, 54f, Mathf.Pow(NextFloat(), 1.10f));
-            var center = SampleFloorOutwardPoint(angle, outward);
-            if (IsInSouthCameraCorridor(center.x, center.z))
-                continue;
-            var rocksInCluster = NextFloat() < 0.48f ? 3 : 2;
-            var baseRadius = NextRange(0.80f, 1.95f) * Mathf.Lerp(0.85f, 1.38f, Mathf.Clamp01((outward - 10f) / 44f));
-
-            for (var r = 0; r < rocksInCluster; r++)
-            {
-                var scale = r == 0 ? baseRadius : baseRadius * NextRange(0.38f, 0.70f);
-                var offAngle = NextRange(0f, Mathf.PI * 2f);
-                var offDist = r == 0 ? 0f : baseRadius * NextRange(0.65f, 1.35f);
-                var rx = center.x + Mathf.Cos(offAngle) * offDist;
-                var rz = center.z + Mathf.Sin(offAngle) * offDist;
-                var ry = SampleTerrainY(rx, rz) - scale * 0.28f;
-                AppendCraggyBoulder(verts, normals, uvs, tris, new Vector3(rx, ry, rz), scale, NextRange(0.42f, 0.74f), NextRange(0f, Mathf.PI * 2f));
-            }
-        }
-
-        var hillPlaced = 0;
-        var hillAttempts = hillClusters * 4;
-        for (var a = 0; a < hillAttempts && hillPlaced < hillClusters; a++)
-        {
-            var angle = SampleHillsideVistaAngle();
-            var outward = Mathf.Lerp(52f, 138f, Mathf.Pow(NextFloat(), 1.04f));
-            var center = SampleFloorOutwardPoint(angle, outward);
-            if (SampleTerrainSlope(center.x, center.z) > 0.78f)
-                continue;
-            var hillT = Mathf.Clamp01((outward - 52f) / 86f);
-            var rocksInCluster = NextFloat() < 0.42f ? 3 : 2;
-            var baseRadius = NextRange(1.65f, 3.85f) * Mathf.Lerp(0.95f, 1.55f, hillT);
-
-            for (var r = 0; r < rocksInCluster; r++)
-            {
-                var scale = r == 0 ? baseRadius : baseRadius * NextRange(0.42f, 0.74f);
-                var offAngle = NextRange(0f, Mathf.PI * 2f);
-                var offDist = r == 0 ? 0f : baseRadius * NextRange(0.60f, 1.28f);
-                var rx = center.x + Mathf.Cos(offAngle) * offDist;
-                var rz = center.z + Mathf.Sin(offAngle) * offDist;
-                var ry = SampleTerrainY(rx, rz) - scale * 0.44f;
-                AppendCraggyBoulder(verts, normals, uvs, tris, new Vector3(rx, ry, rz), scale, NextRange(0.48f, 0.86f), NextRange(0f, Mathf.PI * 2f));
-            }
-            hillPlaced++;
-        }
-
-        if (verts.Count == 0)
-            return;
-
-        var mesh = new Mesh
-        {
-            name = "BackdropRockyOutcropsMesh",
-            vertices = verts.ToArray(),
-            normals = normals.ToArray(),
-            uv = uvs.ToArray(),
-            triangles = tris.ToArray()
-        };
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        mesh.UploadMeshData(true);
-        createdMeshes.Add(mesh);
-        CreateMeshObject("BackdropRockyOutcrops", mesh, terrainMat, false);
-    }
-
-    private void AppendCraggyBoulder(
-        List<Vector3> verts,
-        List<Vector3> normals,
-        List<Vector2> uvs,
-        List<int> tris,
-        Vector3 center,
-        float radiusXZ,
-        float heightRatio,
-        float yaw)
-    {
-        const int sides = 7;
-        const int rings = 3;
-        var baseVert = verts.Count;
-        var cosY = Mathf.Cos(yaw);
-        var sinY = Mathf.Sin(yaw);
-        var stretchX = NextRange(0.78f, 1.32f);
-        var stretchZ = NextRange(0.78f, 1.32f);
-        var height = radiusXZ * heightRatio;
-        var seed = NextRange(0f, 100f);
-
-        for (var ring = 0; ring <= rings; ring++)
-        {
-            var rt = (float)ring / rings;
-            var ringY = rt * height;
-            var profile = ring == 0 ? 1.06f : (ring == 1 ? 0.94f : (ring == 2 ? 0.62f : 0.14f));
-
-            for (var s = 0; s < sides; s++)
-            {
-                var a = (float)s / sides * Mathf.PI * 2f;
-                var ca = Mathf.Cos(a);
-                var sa = Mathf.Sin(a);
-                var facet = 0.76f + 0.42f * ValueNoise(ca * 2.4f + seed, sa * 2.4f + rt * 3.1f);
-                var lx = ca * radiusXZ * stretchX * profile * facet;
-                var lz = sa * radiusXZ * stretchZ * profile * facet;
-                var ly = ringY * (0.86f + 0.28f * ValueNoise(ca * 3.1f - seed, sa * 3.1f + 4.7f));
-                if (ring == 0)
-                    ly = -0.18f;
-
-                var wx = center.x + lx * cosY - lz * sinY;
-                var wz = center.z + lx * sinY + lz * cosY;
-                verts.Add(new Vector3(wx, center.y + ly, wz));
-                normals.Add(Vector3.up);
-                uvs.Add(new Vector2((float)s / sides, Mathf.Lerp(0.18f, 0.56f, rt)));
-            }
-        }
-
-        var topCenter = verts.Count;
-        verts.Add(new Vector3(center.x, center.y + height * 1.04f, center.z));
-        normals.Add(Vector3.up);
-        uvs.Add(new Vector2(0.5f, 0.58f));
-
-        for (var ring = 0; ring < rings; ring++)
-        {
-            var r0 = baseVert + ring * sides;
-            var r1 = baseVert + (ring + 1) * sides;
-            for (var s = 0; s < sides; s++)
-            {
-                var sn = (s + 1) % sides;
-                tris.Add(r0 + s);
-                tris.Add(r1 + s);
-                tris.Add(r1 + sn);
-                tris.Add(r0 + s);
-                tris.Add(r1 + sn);
-                tris.Add(r0 + sn);
-            }
-        }
-
-        var topRing = baseVert + rings * sides;
-        for (var s = 0; s < sides; s++)
-        {
-            var sn = (s + 1) % sides;
-            tris.Add(topRing + s);
-            tris.Add(topCenter);
-            tris.Add(topRing + sn);
-        }
     }
 
     private static string DetailTerrainResourceForGround(int ground)
@@ -2125,35 +1988,36 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         List<Vector3> shadowVerts, List<Vector2> shadowUvs, List<int> shadowTris,
         List<Vector2> occupiedCenters)
     {
-        var targetHillClusters = Mathf.RoundToInt(46f * profile.HillClimbDensity);
+        var targetHillClusters = Mathf.RoundToInt(38f * profile.HillClimbDensity);
         if (targetHillClusters <= 0)
             return;
 
         var hasSnowLine = palette.SnowCoverage > 0.01f;
         var maxPlantY = hasSnowLine
-            ? floorY + Mathf.Max(5.5f, palette.SnowLineHeight - 3.6f)
-            : floorY + palette.HillHeight * 0.52f;
+            ? floorY + Mathf.Max(5.5f, palette.SnowLineHeight - 4.2f)
+            : floorY + palette.HillHeight * 0.44f;
         var sparseBarren = profile.FloraDensity < 0.20f;
-        var minHillSpacingSq = 12.2f * 12.2f;
+        var minHillSpacingSq = 10.6f * 10.6f;
         var placed = 0;
-        var attempts = Mathf.Max(80, targetHillClusters * 22);
+        var attempts = Mathf.Max(80, targetHillClusters * 26);
 
         for (var a = 0; a < attempts && placed < targetHillClusters; a++)
         {
             var angle = SampleHillsideVistaAngle();
-            var hillU = Mathf.Pow(NextFloat(), 1.24f);
-            var outward = Mathf.Lerp(52f, 130f, hillU);
+            var hillU = Mathf.Pow(NextFloat(), 1.48f);
+            var outward = Mathf.Lerp(50f, 114f, hillU);
             var basePos = SampleFloorOutwardPoint(angle, outward);
             var y = SampleTerrainY(basePos.x, basePos.z);
             if (y > maxPlantY)
                 continue;
 
             var slope = SampleTerrainSlope(basePos.x, basePos.z);
-            if (slope > 0.52f)
+            if (slope > 0.42f)
                 continue;
 
+            var gullySuitability = SampleEcologicalSuitability(basePos.x, basePos.z, outward);
             var altFraction = Mathf.Clamp01((y - floorY) / Mathf.Max(6f, maxPlantY - floorY));
-            var climbChance = Mathf.Lerp(0.95f, 0.34f, altFraction) * Mathf.Lerp(1.0f, 0.45f, slope / 0.52f);
+            var climbChance = Mathf.Lerp(0.92f, 0.26f, altFraction) * Mathf.Lerp(0.35f, 1.0f, gullySuitability) * Mathf.Lerp(1.0f, 0.42f, slope / 0.42f);
             if (NextFloat() > climbChance)
                 continue;
 
@@ -2161,75 +2025,77 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             if (!HasClearance(flat, minHillSpacingSq, occupiedCenters))
                 continue;
 
-            var distScale = Mathf.Lerp(1.18f, 1.88f, hillU) * Mathf.Lerp(1.06f, 0.76f, altFraction);
-            var barrenScale = sparseBarren ? 0.65f : 1.0f;
-            var width = NextRange(4.0f, 6.6f) * distScale * barrenScale;
+            var naturalScale = Mathf.Lerp(1.04f, 0.68f, altFraction) * Mathf.Lerp(1.05f, 0.88f, hillU);
+            var barrenScale = sparseBarren ? 0.62f : 1.0f;
+            var width = NextRange(3.6f, 5.6f) * naturalScale * barrenScale;
             var useSecondary = hasSecondaryShrub && NextFloat() < Mathf.Lerp(0.40f, 0.62f, altFraction);
-            var height = width * (useSecondary ? secondaryShrubHeightRatio : profile.ShrubHeightRatio) * NextRange(0.84f, 1.20f);
-            var embedPos = new Vector3(basePos.x, y - width * 0.14f, basePos.z);
+            var height = width * (useSecondary ? secondaryShrubHeightRatio : profile.ShrubHeightRatio) * NextRange(0.84f, 1.18f);
+            var embedPos = new Vector3(basePos.x, y - width * 0.19f, basePos.z);
             var tint = VaryFoliageColor(profile.ShrubTint);
 
             if (useSecondary)
-                TreadShredFloraBuilder.AppendVolumetricShrub(secondaryShrubVerts, secondaryShrubNormals, secondaryShrubUvs, secondaryShrubCols, secondaryShrubTris, embedPos, width, height, tint, ref rngState, 3, 1);
+                TreadShredFloraBuilder.AppendVolumetricShrub(secondaryShrubVerts, secondaryShrubNormals, secondaryShrubUvs, secondaryShrubCols, secondaryShrubTris, embedPos, width, height, tint, ref rngState, 4, 2);
             else
-                TreadShredFloraBuilder.AppendVolumetricShrub(shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, embedPos, width, height, tint, ref rngState, 3, 1);
-            AppendContactShadow(shadowVerts, shadowUvs, shadowTris, basePos.x, basePos.z, width * 0.56f, width * 0.56f, 0f, false, height);
+                TreadShredFloraBuilder.AppendVolumetricShrub(shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, embedPos, width, height, tint, ref rngState, 4, 2);
+            AppendContactShadow(shadowVerts, shadowUvs, shadowTris, basePos.x, basePos.z, width * 0.60f, width * 0.60f, 0f, false, height);
 
-            var companions = sparseBarren ? 0 : (NextFloat() < 0.46f ? 2 : 1);
+            var companions = sparseBarren ? 0 : (NextFloat() < 0.52f ? 2 : 1);
             for (var c = 0; c < companions; c++)
             {
                 var cAngle = NextRange(0f, Mathf.PI * 2f);
-                var cStep = NextRange(width * 0.65f, width * 1.38f);
+                var cStep = NextRange(width * 0.62f, width * 1.28f);
                 var cx = basePos.x + Mathf.Cos(cAngle) * cStep;
                 var cz = basePos.z + Mathf.Sin(cAngle) * cStep;
                 var cy = SampleTerrainY(cx, cz);
-                if (cy > maxPlantY || SampleTerrainSlope(cx, cz) > 0.54f)
+                if (cy > maxPlantY || SampleTerrainSlope(cx, cz) > 0.44f)
                     continue;
-                var cWidth = width * NextRange(0.48f, 0.80f);
+                var cWidth = width * NextRange(0.48f, 0.78f);
                 var cSec = hasSecondaryShrub && NextFloat() < 0.48f;
-                var cHeight = cWidth * (cSec ? secondaryShrubHeightRatio : profile.ShrubHeightRatio) * NextRange(0.80f, 1.18f);
-                var cPos = new Vector3(cx, cy - cWidth * 0.14f, cz);
+                var cHeight = cWidth * (cSec ? secondaryShrubHeightRatio : profile.ShrubHeightRatio) * NextRange(0.80f, 1.16f);
+                var cPos = new Vector3(cx, cy - cWidth * 0.19f, cz);
                 if (cSec)
-                    TreadShredFloraBuilder.AppendVolumetricShrub(secondaryShrubVerts, secondaryShrubNormals, secondaryShrubUvs, secondaryShrubCols, secondaryShrubTris, cPos, cWidth, cHeight, VaryFoliageColor(profile.ShrubTint), ref rngState, 3, 1);
+                    TreadShredFloraBuilder.AppendVolumetricShrub(secondaryShrubVerts, secondaryShrubNormals, secondaryShrubUvs, secondaryShrubCols, secondaryShrubTris, cPos, cWidth, cHeight, VaryFoliageColor(profile.ShrubTint), ref rngState, 4, 1);
                 else
-                    TreadShredFloraBuilder.AppendVolumetricShrub(shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, cPos, cWidth, cHeight, VaryFoliageColor(profile.ShrubTint), ref rngState, 3, 1);
+                    TreadShredFloraBuilder.AppendVolumetricShrub(shrubVerts, shrubNormals, shrubUvs, shrubCols, shrubTris, cPos, cWidth, cHeight, VaryFoliageColor(profile.ShrubTint), ref rngState, 4, 1);
+                AppendContactShadow(shadowVerts, shadowUvs, shadowTris, cx, cz, cWidth * 0.56f, cWidth * 0.56f, 0f, false, cHeight);
             }
 
-            if (hasAccent && !sparseBarren && outward < 98f && NextFloat() < 0.34f)
+            if (hasAccent && !sparseBarren && outward < 88f && NextFloat() < 0.34f)
             {
                 var aAngle = NextRange(0f, Mathf.PI * 2f);
-                var aStep = NextRange(width * 0.72f, width * 1.25f);
+                var aStep = NextRange(width * 0.70f, width * 1.22f);
                 var ax = basePos.x + Mathf.Cos(aAngle) * aStep;
                 var az = basePos.z + Mathf.Sin(aAngle) * aStep;
                 var ay = SampleTerrainY(ax, az);
-                if (ay <= maxPlantY && SampleTerrainSlope(ax, az) <= 0.46f)
+                if (ay <= maxPlantY && SampleTerrainSlope(ax, az) <= 0.38f)
                 {
-                    var aWidth = NextRange(2.9f, 4.6f) * distScale * 0.88f;
+                    var aWidth = NextRange(2.5f, 3.8f) * naturalScale;
                     var aHeight = aWidth * profile.AccentHeightRatio * NextRange(0.88f, 1.14f);
                     TreadShredFloraBuilder.AppendVolumetricShrub(
                         accentVerts, accentNormals, accentUvs, accentCols, accentTris,
-                        new Vector3(ax, ay - aWidth * 0.12f, az), aWidth, aHeight, VaryFoliageColor(profile.AccentTint), ref rngState,
+                        new Vector3(ax, ay - aWidth * 0.16f, az), aWidth, aHeight, VaryFoliageColor(profile.AccentTint), ref rngState,
                         profile.AccentPlanes, profile.AccentHasCrown ? 1 : 0);
+                    AppendContactShadow(shadowVerts, shadowUvs, shadowTris, ax, az, aWidth * 0.50f, aWidth * 0.50f, 0f, false, aHeight);
                 }
             }
 
-            if (outward < 96f && profile.GrassDensity > 0.25f)
+            if (outward < 88f && profile.GrassDensity > 0.25f)
             {
-                var hillTufts = NextFloat() < 0.55f ? 2 : 1;
+                var hillTufts = NextFloat() < 0.60f ? 2 : 1;
                 for (var g = 0; g < hillTufts; g++)
                 {
                     var gAngle = NextRange(0f, Mathf.PI * 2f);
-                    var gStep = NextRange(width * 0.45f, width * 1.10f);
+                    var gStep = NextRange(width * 0.42f, width * 1.05f);
                     var gx = basePos.x + Mathf.Cos(gAngle) * gStep;
                     var gz = basePos.z + Mathf.Sin(gAngle) * gStep;
                     var gy = SampleTerrainY(gx, gz);
-                    if (gy > maxPlantY || SampleTerrainSlope(gx, gz) > 0.50f)
+                    if (gy > maxPlantY || SampleTerrainSlope(gx, gz) > 0.42f)
                         continue;
-                    var gWidth = NextRange(2.3f, 3.8f) * distScale * 0.84f;
+                    var gWidth = NextRange(1.9f, 3.0f) * naturalScale;
                     var gHeight = gWidth * NextRange(0.48f, 0.68f);
                     TreadShredFloraBuilder.AppendMultiBladeGrassTuft(
                         grassVerts, grassNormals, grassUvs, grassCols, grassTris,
-                        new Vector3(gx, gy - gWidth * 0.10f, gz), gWidth, gHeight, Mathf.Cos(gAngle) * 0.14f, Mathf.Sin(gAngle) * 0.14f,
+                        new Vector3(gx, gy - gWidth * 0.14f, gz), gWidth, gHeight, Mathf.Cos(gAngle) * 0.14f, Mathf.Sin(gAngle) * 0.14f,
                         VaryFoliageColor(profile.GrassTint), ref rngState);
                 }
             }
@@ -2601,6 +2467,118 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 w.Renderer.SetPropertyBlock(runtimeBlock);
             }
         }
+    }
+
+    private void BuildSoaringBirds()
+    {
+        if (timeOfDay.StarIntensity > 0.1f)
+        {
+            soaringBirds = null;
+            return;
+        }
+
+        var shader = TreadShredShaders.Load("TreadShred/SparkUnlit", SparkShaderResource);
+        if (shader == null)
+            return;
+
+        var mesh = BuildRaptorSilhouetteMesh();
+        createdMeshes.Add(mesh);
+
+        var silhouetteCol = Color.Lerp(new Color(0.11f, 0.10f, 0.09f, 1f), timeOfDay.AerialColor, 0.28f);
+        var mat = new Material(shader)
+        {
+            name = "BackdropSoaringRaptorMat",
+            color = silhouetteCol,
+            enableInstancing = true
+        };
+        createdMaterials.Add(mat);
+
+        soaringBirds = new SoaringBird[SoaringBirdCount];
+        for (var i = 0; i < SoaringBirdCount; i++)
+        {
+            var obj = CreateMeshObject("BackdropSoaringRaptor", mesh, mat, false);
+            var vistaT = (i + 0.5f) / SoaringBirdCount;
+            var baseAngle = Mathf.Lerp(0.32f, Mathf.PI - 0.32f, vistaT) + NextRange(-0.14f, 0.14f);
+            var dist = NextRange(78f, 128f);
+            var groundPoint = SampleFloorOutwardPoint(baseAngle, dist);
+            var centerY = Mathf.Max(groundPoint.y, floorY + 8f) + NextRange(16f, 28f);
+            var dirSign = (i & 1) == 0 ? 1f : -1f;
+            var scale = NextRange(1.05f, 1.55f);
+
+            soaringBirds[i] = new SoaringBird
+            {
+                Transform = obj.transform,
+                OrbitCenter = new Vector3(groundPoint.x, centerY, groundPoint.z),
+                OrbitRadiusX = NextRange(14f, 24f),
+                OrbitRadiusZ = NextRange(10f, 18f),
+                AltitudeAmplitude = NextRange(1.4f, 2.8f),
+                Angle = NextRange(0f, Mathf.PI * 2f),
+                AngularSpeed = dirSign * NextRange(0.12f, 0.20f),
+                BankAngle = dirSign * NextRange(14f, 22f),
+                Scale = scale
+            };
+        }
+    }
+
+    private void UpdateSoaringBirds(float dt)
+    {
+        if (soaringBirds == null)
+            return;
+
+        for (var i = 0; i < soaringBirds.Length; i++)
+        {
+            var b = soaringBirds[i];
+            b.Angle += dt * b.AngularSpeed;
+            soaringBirds[i] = b;
+
+            var c = Mathf.Cos(b.Angle);
+            var s = Mathf.Sin(b.Angle);
+            var pos = new Vector3(
+                b.OrbitCenter.x + c * b.OrbitRadiusX,
+                b.OrbitCenter.y + Mathf.Sin(b.Angle * 1.5f) * b.AltitudeAmplitude,
+                b.OrbitCenter.z + s * b.OrbitRadiusZ);
+
+            var vx = -s * b.OrbitRadiusX * b.AngularSpeed;
+            var vz = c * b.OrbitRadiusZ * b.AngularSpeed;
+            var yaw = Mathf.Atan2(vx, vz) * Mathf.Rad2Deg;
+            var glidePitch = Mathf.Cos(b.Angle * 1.5f) * 4.5f;
+            b.Transform.SetPositionAndRotation(pos, Quaternion.Euler(glidePitch, yaw, -b.BankAngle));
+            b.Transform.localScale = new Vector3(b.Scale, b.Scale, b.Scale);
+        }
+    }
+
+    private static Mesh BuildRaptorSilhouetteMesh()
+    {
+        var verts = new[]
+        {
+            new Vector3(0f, 0f, 0.72f),
+            new Vector3(0f, 0.04f, -0.58f),
+            new Vector3(-0.92f, 0.14f, 0.14f),
+            new Vector3(-1.45f, 0.08f, -0.18f),
+            new Vector3(-0.36f, 0.02f, -0.12f),
+            new Vector3(0.92f, 0.14f, 0.14f),
+            new Vector3(1.45f, 0.08f, -0.18f),
+            new Vector3(0.36f, 0.02f, -0.12f)
+        };
+        var tris = new[]
+        {
+            0, 4, 2,
+            2, 4, 3,
+            0, 5, 7,
+            5, 6, 7,
+            0, 7, 1,
+            0, 1, 4
+        };
+        var mesh = new Mesh
+        {
+            name = "BackdropSoaringRaptorMesh",
+            vertices = verts,
+            triangles = tris
+        };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        mesh.UploadMeshData(true);
+        return mesh;
     }
 
     private GameObject CreateMeshObject(string objectName, Mesh mesh, Material material, bool useProbes)

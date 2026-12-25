@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 public static class TreadShredShellVisuals
 {
@@ -13,6 +15,7 @@ public static class TreadShredShellVisuals
     private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
 
     private static bool quitHooked;
+    private static readonly Dictionary<int, (Transform Spear, Transform Smoke)> ArcTrailCache = new Dictionary<int, (Transform, Transform)>();
     private static Texture2D tracerSpearTexture;
     private static Texture2D smokeVaporTexture;
     private static Material playerTracerMaterial;
@@ -32,7 +35,9 @@ public static class TreadShredShellVisuals
     private static void ResetStatics()
     {
         Application.quitting -= DisposeAssets;
+        SceneManager.sceneUnloaded -= OnSceneUnloaded;
         quitHooked = false;
+        ArcTrailCache.Clear();
         tracerSpearTexture = null;
         smokeVaporTexture = null;
         playerTracerMaterial = null;
@@ -114,7 +119,7 @@ public static class TreadShredShellVisuals
             ? (isEnemy ? enemyUpSmokeMesh : playerUpSmokeMesh)
             : (isEnemy ? enemyFwdSmokeMesh : playerFwdSmokeMesh);
 
-        EnsureMeshChild(
+        var smokeTransform = EnsureMeshChild(
             projectile.transform,
             SmokeChildName,
             tailOffsetLocal,
@@ -122,13 +127,16 @@ public static class TreadShredShellVisuals
             smokeMesh,
             isEnemy ? enemySmokeMaterial : playerSmokeMaterial);
 
-        EnsureMeshChild(
+        var spearTransform = EnsureMeshChild(
             projectile.transform,
             SpearChildName,
             tailOffsetLocal,
             invScale,
             spearMesh,
             isEnemy ? enemyTracerMaterial : playerTracerMaterial);
+
+        if (isArcBomb)
+            ArcTrailCache[projectile.GetInstanceID()] = (spearTransform, smokeTransform);
     }
 
     public static void AlignArcTrail(GameObject shellRoot, Vector3 localVelocity)
@@ -136,13 +144,35 @@ public static class TreadShredShellVisuals
         if (shellRoot == null || localVelocity.sqrMagnitude < 0.0001f)
             return;
 
+        var id = shellRoot.GetInstanceID();
+        if (!ArcTrailCache.TryGetValue(id, out var cached) || (cached.Spear == null && cached.Smoke == null))
+        {
+            Transform spearFound = null;
+            Transform smokeFound = null;
+            var t = shellRoot.transform;
+            var count = t.childCount;
+            for (var i = 0; i < count; i++)
+            {
+                var child = t.GetChild(i);
+                if (child.name == SpearChildName)
+                    spearFound = child;
+                else if (child.name == SmokeChildName)
+                    smokeFound = child;
+            }
+            cached = (spearFound, smokeFound);
+            ArcTrailCache[id] = cached;
+        }
+
         var aim = Quaternion.LookRotation(localVelocity.normalized, Vector3.up);
-        var spear = shellRoot.transform.Find(SpearChildName);
-        if (spear != null)
-            spear.localRotation = aim;
-        var smoke = shellRoot.transform.Find(SmokeChildName);
-        if (smoke != null)
-            smoke.localRotation = aim;
+        if (cached.Spear != null)
+            cached.Spear.localRotation = aim;
+        if (cached.Smoke != null)
+            cached.Smoke.localRotation = aim;
+    }
+
+    private static void OnSceneUnloaded(Scene _)
+    {
+        ArcTrailCache.Clear();
     }
 
     private static Vector3 ResolveVisualCenterWorld(GameObject projectile)
@@ -171,7 +201,7 @@ public static class TreadShredShellVisuals
         return hasBounds ? combined.center : projectile.transform.position;
     }
 
-    private static void EnsureMeshChild(
+    private static Transform EnsureMeshChild(
         Transform parent,
         string name,
         Vector3 localPos,
@@ -206,6 +236,7 @@ public static class TreadShredShellVisuals
         mr.receiveShadows = false;
         mr.lightProbeUsage = LightProbeUsage.Off;
         mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        return obj.transform;
     }
 
     private static void EnsureAssets()
@@ -217,6 +248,7 @@ public static class TreadShredShellVisuals
         {
             quitHooked = true;
             Application.quitting += DisposeAssets;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
         }
 
         tracerSpearTexture = BuildTracerSpearTexture();

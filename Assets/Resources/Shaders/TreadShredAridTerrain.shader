@@ -214,10 +214,18 @@ Shader "TreadShred/AridTerrain"
                 half leeShadow = saturate(-rawNdotL * (half)0.75 + (half)0.18);
                 half microAO = lerp((half)0.62, (half)1.10, saturate(photoLum * (half)1.65));
                 half skyOcc = saturate((half)(detailN.y * 0.5 + 0.5));
+                half groundBounceMask = saturate((half)(-detailN.y * 0.5 + 0.5)) * ((half)1.0 - ndotl * (half)0.55);
+                half3 groundBounce = _SandColor.rgb * _SunColor.rgb * (groundBounceMask * (half)0.20 * microAO);
                 half3 coolShadow = _AmbientColor.rgb * lerp(half3(1.0, 1.0, 1.0), half3(0.84, 0.90, 1.08), leeShadow);
-                half3 ambient = coolShadow * lerp((half)0.66, (half)1.12, skyOcc) * microAO;
+                half3 ambient = coolShadow * lerp((half)0.66, (half)1.12, skyOcc) * microAO + groundBounce;
                 half3 direct = _SunColor.rgb * (ndotl * (half)0.92 + wrapDiffuse * (half)0.20) * lerp((half)0.82, (half)1.08, photoLum);
-                half3 lit = albedo * (ambient + direct);
+
+                float3 rockHalfVec = normalize(sunDir + viewDir + float3(0.0, 1e-4, 0.0));
+                half microRoughness = lerp((half)0.88, (half)0.54, saturate(photoLum * (half)1.15 - cliffBlend * (half)0.10));
+                half specPower = lerp((half)10.0, (half)34.0, (half)1.0 - microRoughness);
+                half rockSpec = pow(max((half)0.0001, saturate((half)dot(detailN, rockHalfVec))), specPower)
+                    * ((half)1.0 - microRoughness) * (half)0.36 * ndotl * outerMask;
+                half3 lit = albedo * (ambient + direct) + _SunColor.rgb * rockSpec;
 
                 half fresnel = pow(max((half)0.0001, saturate((half)(1.0 - dot(detailN, viewDir)))), (half)2.8);
                 half sunBack = saturate((half)(dot(-viewDir, sunDir) * 0.5 + 0.5));
@@ -394,6 +402,9 @@ Shader "TreadShred/AridTerrain"
                 half valleyBias = lerp((half)1.02, (half)0.22, altT);
                 half aerialT = saturate((max(aerialDist, aerialRadial * (half)0.76) * valleyBias + valleyMist) * _AerialStrength * (half)0.68);
                 aerialT *= lerp((half)1.0, (half)0.48, snowPeakMask);
+                half distDesat = saturate(aerialDist * (half)0.22 * ((half)1.0 - snowPeakMask));
+                half litLum = dot(lit, half3(0.299, 0.587, 0.114));
+                lit = lerp(lit, half3(litLum, litLum, litLum), distDesat);
                 lit = lerp(lit, _AerialColor.rgb, aerialT);
 
                 fixed4 finalCol = fixed4(saturate(lit), 1.0);

@@ -10,7 +10,12 @@ public static class TreadShredFrameRate
     private static void Configure()
     {
         if (!Application.isBatchMode)
+        {
+            QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
+            Time.fixedDeltaTime = 1f / 60f;
+            Time.maximumDeltaTime = 0.05f;
+        }
         if (registered)
             return;
         registered = true;

@@ -412,6 +412,8 @@ public static class ProjectileImpact
                 body.interpolation = usePhysicsInterpolation
                     ? RigidbodyInterpolation.Interpolate
                     : RigidbodyInterpolation.None;
+                if (usePhysicsInterpolation)
+                    body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             }
 
             var childBullets = GetComponentsInChildren<Bullet3>(true);
@@ -422,7 +424,10 @@ public static class ProjectileImpact
                 {
                     var state = new TripleChildState(childBullets[i]);
                     if (state.Body != null && !state.Body.isKinematic)
+                    {
                         state.Body.interpolation = RigidbodyInterpolation.Interpolate;
+                        state.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                    }
                     tripleChildren[i] = state;
                     var marker = state.Go.AddComponent<PooledTripleChild>();
                     marker.Initialize(this, state.Body, state.Trails);
@@ -529,7 +534,11 @@ public static class ProjectileImpact
         public void NotifyLaunched()
         {
             if (bulletComponent != null)
+            {
                 bulletComponent.OrientToVelocity();
+                if (body != null && usePhysicsInterpolation)
+                    body.rotation = transform.rotation;
+            }
         }
 
         public void SetLifetime(float seconds)

@@ -124,7 +124,9 @@ Shader "TreadShred/DesertFoliage"
 
                 half creviceFactor = leeShade * ((half)1.0 - microRelief * (half)0.45);
                 half3 coolSkyCrevice = (half3)_AmbientTint.rgb * lerp(half3(1.0, 1.0, 1.0), half3(0.78, 0.88, 1.12), creviceFactor);
-                half3 ambient = coolSkyCrevice * lerp((half)0.50, (half)1.08, upHemi) * lerp((half)0.58, (half)1.0, saturate(heightAO));
+                half groundBounceFactor = saturate((half)(-wn.y * 0.5 + 0.5)) * ((half)1.0 - uvY * (half)0.55);
+                half3 groundBounce = (half3)_GroundColor.rgb * (half3)_SunTint.rgb * (groundBounceFactor * (half)0.28);
+                half3 ambient = coolSkyCrevice * lerp((half)0.50, (half)1.08, upHemi) * lerp((half)0.58, (half)1.0, saturate(heightAO)) + groundBounce;
 
                 half crownHighlightMask = saturate(directKey * upHemi * (half)1.28) * smoothstep((half)0.20, (half)0.88, uvY);
                 half3 sunCrownTint = lerp((half3)_SunTint.rgb, (half3)_SunTint.rgb * half3(1.10, 1.03, 0.88), crownHighlightMask * ((half)0.32 + warmth * (half)0.34));
@@ -159,7 +161,10 @@ Shader "TreadShred/DesertFoliage"
                         + rimCol * (foliageAlbedo * (half)0.58 + half3(0.14, 0.14, 0.14))
                         + moonSheen * (foliageAlbedo * (half)0.44 + half3(0.18, 0.22, 0.28))) * canopyFactor;
 
-                half distHaze = smoothstep((half)56.0, (half)172.0, (half)viewDist) * _AerialStrength * (half)0.44;
+                half distT = smoothstep((half)52.0, (half)168.0, (half)viewDist);
+                half foliageLum = dot(lit, half3(0.299, 0.587, 0.114));
+                lit = lerp(lit, half3(foliageLum, foliageLum, foliageLum), distT * (half)0.28);
+                half distHaze = distT * _AerialStrength * (half)0.68;
                 lit = lerp(lit, (half3)_AerialColor.rgb, distHaze);
 
                 fixed4 col = fixed4(saturate(lit), coverage);
