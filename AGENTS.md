@@ -45,6 +45,12 @@ Unity batch run, simulator or emulator session, device install or script run:
 - Do not add comments to code, and remove existing comments from code files you touch; rely on clear names and structure instead.
 - Keep a comment only if an existing immutable test explicitly asserts on that exact comment string (unless Craig approves updating that test).
 
+## Status updates every 30 seconds (owner rule)
+
+- During any work, build, test run, or swarm that takes longer than 30 seconds, give Craig a status update every 30 seconds until the task finishes. Do not silently wait out long background tasks or swarm workers.
+- Use a 30-second timer (`schedule` with `DurationSeconds: 30`) while waiting on background tasks or subagents, and cancel any remaining timer as soon as the task completes.
+- Keep every status update succinct (1–3 short lines) and strictly accurate: report only verified current progress (what just finished, what is actively running right now from real task logs or swarm state, any blocker, and what comes next). Never guess percentages or repeat stale status.
+
 ## Unity editor and build tooling
 
 - The Unity editor is already installed on this Mac. Never download, install,
