@@ -21,5 +21,14 @@
     "target": "youtube",
     "url": "https://youtube.com/shorts/xqd6ktJoPCE",
     "published_at": "2026-12-25T19:05:13.761762+00:00"
+  },
+  {
+    "post_id": "flight-mode-arcade-tank-30s",
+    "persona": "commuter-traveler",
+    "hook_angle": "offline-commute-flight-play",
+    "cycle": 0,
+    "target": "youtube",
+    "url": "https://youtube.com/shorts/J6Z_lpnuxms",
+    "published_at": "2026-12-25T19:20:05.730118+00:00"
   }
 ]
