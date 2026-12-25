@@ -41,6 +41,11 @@ public sealed class TreadShredSettingsPanel : MonoBehaviour
         TreadShredUi.CreateText("SETTINGS", backdrop, new Vector2(0f, 420f), new Vector2(900f, 90f), 72, font)
             .color = TreadShredUi.TitleColor;
 
+        var armoryButton = TreadShredUi.CreateButton("ARMORY", backdrop, new Vector2(575f, 420f),
+            new Vector2(230f, 70f), 26, font, () => TreadShredArmoryPanel.Show(font));
+        TreadShredUi.StylePrimary(armoryButton);
+        TreadShredUi.ShrinkToFit(armoryButton.GetComponentInChildren<Text>(), 18);
+
         soundButton = CreateToggleRow("SOUND", LeftRowY[0], backdrop, () => menu.SetSoundEnabled(!menu.SoundEnabled));
         musicButton = CreateToggleRow("MUSIC", LeftRowY[1], backdrop, () => menu.SetMusicEnabled(!menu.MusicEnabled));
         vibrationButton = CreateToggleRow("VIBRATION", LeftRowY[2], backdrop,

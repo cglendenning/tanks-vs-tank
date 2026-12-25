@@ -42,6 +42,10 @@ public sealed class TreadShredUpgradePanel : MonoBehaviour
 
         TreadShredUi.CreateText("UPGRADES", backdrop, new Vector2(0f, 420f), new Vector2(900f, 90f), 72, font)
             .color = TreadShredUi.TitleColor;
+        var armory = TreadShredUi.CreateButton("ARMORY", backdrop, new Vector2(-575f, 420f),
+            new Vector2(230f, 70f), 26, font, () => TreadShredArmoryPanel.Show(font));
+        TreadShredUi.StylePrimary(armory);
+        TreadShredUi.ShrinkToFit(armory.GetComponentInChildren<Text>(), 18);
         var note = TreadShredUi.CreateButton(ProgressionLabels.CurrencyNoteTitle, backdrop, new Vector2(575f, 420f),
             new Vector2(230f, 70f), 24, font,
             () => TreadShredNotePanel.Show(ProgressionLabels.CurrencyNoteTitle, ProgressionLabels.CurrencyNote(), font));
