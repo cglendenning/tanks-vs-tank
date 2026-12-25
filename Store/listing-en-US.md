@@ -12,10 +12,10 @@ against the build before every submission. Lines marked (iOS) appear only on the
 - **App Store promotional text (170):** Become unstoppable. Install and you're in battle within seconds, with your first win under a minute away. No ads, no sign-up. Every win upgrades your tank for good.
 - **App Store keywords (100):** offline,wifi,flight,plane,shooter,war,army,combat,arcade,action,upgrade,arena,missile,blitz,retro,3d
 
-## What's new (2.0.7)
+## What's new (2.0.8)
 
-- **App Store What's New:** Tread Shred 2.0.7 transforms every battlefield with photorealistic 2K normal-mapped hills, snow-capped alpine peaks rising behind warm desert arenas, seamless ground-to-foothill terrain blending, unique regional flora climbing the hillsides across all eight climates (including a stark Mojave rock desert), analytic bounced lighting, daytime soaring hawks, and globally synced 60 FPS bullet motion for ultra-smooth combat.
-- **Google Play release notes:** Photorealistic 2K normal-mapped hills, snow-capped alpine peaks behind desert battlefields, seamless ground-to-hill terrain blending, unique regional flora climbing the slopes across all eight climates, daytime soaring hawks, and globally synced 60 FPS bullet motion.
+- **App Store What's New:** Tread Shred 2.0.8 introduces the new one-tap Armory & Supply showcase — browse Arc Shot, Triple Shot, Seeker, Armored Redeploy, eligible bundles, and gem packs in one clean view with 5-second combat clips and clear duration terms — alongside photorealistic snow-capped peaks, seamless desert terrain, regional hillside flora, and globally synced 60 FPS combat.
+- **Google Play release notes:** New one-tap Armory & Supply showcase with live combat clips for Arc Shot, Triple Shot, Seeker, Armored Redeploy, bundles, and gem packs — plus photorealistic snow-capped peaks, regional flora, and 60 FPS combat.
 
 ## Description
 
