@@ -2542,13 +2542,13 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             case 1:
                 return new ClimateFloraProfile(
                     "Flora/shrub-sagebrush",
-                    "Flora/accent-pricklypear",
+                    "Flora/shrub-highland",
                     "Flora/grass-arid",
                     new Color(0.94f, 0.92f, 0.86f, 1f),
-                    new Color(0.94f, 0.94f, 0.88f, 1f),
+                    new Color(0.92f, 0.92f, 0.86f, 1f),
                     new Color(0.96f, 0.92f, 0.84f, 1f),
                     new Vector4(1.35f, 0.085f, 0.028f, 0.068f),
-                    0.76f, 0.92f, 0.28f, 3, false);
+                    0.76f, 0.76f, 0.82f, 4, true);
             case 2:
                 return new ClimateFloraProfile(
                     "Flora/shrub-chaparral",
@@ -2562,23 +2562,23 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             case 3:
                 return new ClimateFloraProfile(
                     "Flora/shrub-mesquite",
-                    "Flora/accent-agave",
+                    "Flora/accent-pricklypear",
                     "Flora/grass-arid",
                     new Color(0.96f, 0.90f, 0.84f, 1f),
-                    new Color(0.94f, 0.92f, 0.88f, 1f),
+                    new Color(0.94f, 0.92f, 0.86f, 1f),
                     new Color(0.98f, 0.90f, 0.82f, 1f),
                     new Vector4(1.45f, 0.095f, 0.032f, 0.072f),
-                    0.82f, 0.84f, 0.36f, 4, true);
+                    0.82f, 0.88f, 0.28f, 3, false);
             case 4:
                 return new ClimateFloraProfile(
                     "Flora/shrub-highland",
-                    "Flora/accent-fern",
+                    "Flora/shrub-juniper",
                     "Flora/grass-steppe",
                     new Color(0.90f, 0.95f, 0.90f, 1f),
-                    new Color(0.90f, 0.96f, 0.90f, 1f),
+                    new Color(0.90f, 0.94f, 0.88f, 1f),
                     new Color(0.92f, 0.95f, 0.88f, 1f),
                     new Vector4(2.10f, 0.155f, 0.052f, 0.086f),
-                    0.78f, 0.76f, 1.25f, 4, true);
+                    0.78f, 0.78f, 0.84f, 4, true);
             case 5:
                 return new ClimateFloraProfile(
                     "Flora/shrub-ocotillo",
@@ -2592,33 +2592,33 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             case 6:
                 return new ClimateFloraProfile(
                     "Flora/shrub-dune",
-                    "Flora/accent-agave",
+                    "Flora/shrub-juniper",
                     "Flora/grass-dune",
                     new Color(0.98f, 0.94f, 0.84f, 1f),
-                    new Color(0.96f, 0.94f, 0.86f, 1f),
+                    new Color(0.94f, 0.93f, 0.86f, 1f),
                     new Color(0.99f, 0.95f, 0.84f, 1f),
                     new Vector4(2.25f, 0.170f, 0.058f, 0.082f),
-                    0.74f, 0.84f, 0.38f, 4, true);
+                    0.74f, 0.78f, 0.80f, 4, true);
             case 7:
                 return new ClimateFloraProfile(
                     "Flora/shrub-alpine",
-                    "Flora/accent-fern",
+                    "Flora/shrub-highland",
                     "Flora/grass-alpine",
                     new Color(0.88f, 0.93f, 0.96f, 1f),
-                    new Color(0.88f, 0.94f, 0.95f, 1f),
+                    new Color(0.88f, 0.92f, 0.94f, 1f),
                     new Color(0.90f, 0.94f, 0.95f, 1f),
                     new Vector4(1.95f, 0.135f, 0.046f, 0.088f),
-                    0.82f, 0.76f, 1.20f, 4, true);
+                    0.82f, 0.74f, 0.86f, 4, true);
             default:
                 return new ClimateFloraProfile(
                     "Flora/shrub-volcanic",
-                    "Flora/accent-fern",
+                    "Flora/shrub-sagebrush",
                     "Flora/grass-arid",
                     new Color(0.94f, 0.88f, 0.84f, 1f),
-                    new Color(0.92f, 0.90f, 0.86f, 1f),
+                    new Color(0.90f, 0.89f, 0.85f, 1f),
                     new Color(0.94f, 0.88f, 0.82f, 1f),
                     new Vector4(1.75f, 0.120f, 0.042f, 0.078f),
-                    0.78f, 0.76f, 1.15f, 4, true);
+                    0.78f, 0.76f, 0.82f, 4, true);
         }
     }
 
