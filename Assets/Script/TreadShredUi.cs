@@ -137,6 +137,18 @@ public static class TreadShredUi
         button.GetComponent<Outline>().effectColor = TitleColor;
     }
 
+    public static void StyleGold(Button button)
+    {
+        button.targetGraphic.color = TitleColor;
+        var colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = Color.white;
+        colors.pressedColor = DetailColor;
+        button.colors = colors;
+        button.GetComponent<Outline>().effectColor = AccentColor;
+        button.GetComponentInChildren<Text>().color = PanelColor;
+    }
+
     public static void ShrinkToFit(Text text, int minSize)
     {
         text.horizontalOverflow = HorizontalWrapMode.Wrap;

@@ -322,6 +322,7 @@ public class ManagerScore : MonoBehaviour
         else
             BuildVictoryOffer();
         ArrangeRetry(true);
+        TreadShredChallenge.ResultScreen((RectTransform)VictoryofFail.transform, TreadShredUi.FindFont(VictoryofFail), lastMission.RunScore);
         TreadShredReviewPrompt.VictoryScreenOpened();
     }
 
