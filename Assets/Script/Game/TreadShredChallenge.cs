@@ -5,8 +5,8 @@ using UnityEngine;
 public static class TreadShredChallenge
 {
     public static void ResultScreen(RectTransform screen, Font font, int score) =>
-        TreadShredUi.CreateButton(ChallengeRules.Title, screen, new Vector2(530f, 56f), new Vector2(280f, 64f), 22, font,
-            () => OpenShareSheet(ChallengeRules.Message(score)));
+        TreadShredUi.StyleGold(TreadShredUi.CreateButton(ChallengeRules.Title, screen, new Vector2(530f, 82f), new Vector2(280f, 64f), 22, font,
+            () => OpenShareSheet(ChallengeRules.Message(score))));
 
 #if UNITY_IOS && !UNITY_EDITOR
     [DllImport("__Internal")] private static extern void TreadShredOpenShareSheet(string message);
@@ -25,7 +25,8 @@ public static class TreadShredChallenge
                 intent.Call<AndroidJavaObject>("setType", "text/plain").Dispose();
                 intent.Call<AndroidJavaObject>("putExtra", "android.intent.extra.TEXT", message).Dispose();
                 using (var chooser = intents.CallStatic<AndroidJavaObject>("createChooser", intent, null))
-                    activity.Call("startActivity", chooser);
+                using (var portrait = new AndroidJavaClass("com.tgts.treadshred.TreadShredShareActivity"))
+                    portrait.CallStatic("open", activity, chooser);
             }
         }
         catch (AndroidJavaException error)
