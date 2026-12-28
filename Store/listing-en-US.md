@@ -12,10 +12,10 @@ against the build before every submission. Lines marked (iOS) appear only on the
 - **App Store promotional text (170):** Become unstoppable. Install and you're in battle within seconds, with your first win under a minute away. No ads, no sign-up. Every win upgrades your tank for good.
 - **App Store keywords (100):** offline,wifi,flight,plane,shooter,war,army,combat,arcade,action,upgrade,arena,missile,blitz,retro,3d
 
-## What's new (2.0.8)
+## What's new (2.0.9)
 
-- **App Store What's New:** Tread Shred 2.0.8 introduces the new one-tap Armory & Supply showcase — browse Arc Shot, Triple Shot, Seeker, Armored Redeploy, eligible bundles, and gem packs in one clean view with 5-second combat clips and clear duration terms — alongside photorealistic snow-capped peaks, seamless desert terrain, regional hillside flora, and globally synced 60 FPS combat.
-- **Google Play release notes:** New one-tap Armory & Supply showcase with live combat clips for Arc Shot, Triple Shot, Seeker, Armored Redeploy, bundles, and gem packs — plus photorealistic snow-capped peaks, regional flora, and 60 FPS combat.
+- **App Store What's New:** Won a mission? Tap CHALLENGE A FRIEND on the victory screen to send your score to anyone you like, and see if they can beat it.
+- **Google Play release notes:** Won a mission? Tap CHALLENGE A FRIEND on the victory screen to send your score to anyone you like, and see if they can beat it.
 
 ## Description
 
