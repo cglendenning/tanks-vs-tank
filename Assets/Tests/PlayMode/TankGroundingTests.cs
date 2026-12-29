@@ -14,6 +14,8 @@ namespace TreadShred.Screens.Tests
         private const string ShadowName = "Tread Shred Contact Shadow";
         private const string BurstName = "Tread Shred Ground Burst";
         private const int HorizonView = 0;
+        private const int LightSamples = 5;
+        private const int NearestShadowPixels = 10;
         private static readonly string[] ViewNames = { "horizon", "angled", "classic" };
 
         private int savedView;
@@ -48,7 +50,7 @@ namespace TreadShred.Screens.Tests
 
         private static float Luminance(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
 
-        [UnityTest(Description = "D-054-AC-03: the player and every enemy type rest their treads on the arena floor, neither floating nor sunk, with a cast shadow for every model part, one occlusion patch, soil at both treads and no colliders")]
+        [UnityTest(Description = "D-054-AC-03: the player and every enemy type rest their treads on the arena floor, pressed slightly into it, with a soft shadow cast by every model part and both treads, one occlusion patch and no colliders")]
         public IEnumerator EveryTankRestsOnTheFloorWithItsOwnContact()
         {
             foreach (var mission in new[] { 1, 7, 18, 40 })
@@ -61,9 +63,9 @@ namespace TreadShred.Screens.Tests
                     var belts = tank.GetComponentsInChildren<MeshRenderer>().Where(r => r.name.EndsWith("TrackBelt")).ToList();
                     Assert.AreEqual(2, belts.Count, label + " has two treads");
                     foreach (var belt in belts)
-                        Assert.That(belt.bounds.min.y - floor, Is.InRange(-0.06f, 0.005f), label + " tread height above the floor");
+                        Assert.That(belt.bounds.min.y - floor, Is.InRange(-0.12f, -0.02f), label + " tread height above the floor");
                     var contact = tank.GetComponentsInChildren<MeshRenderer>().Where(r => r.name == ShadowName).ToList();
-                    Assert.AreEqual(TreadShredTankLook.ModelParts(tank).Count + 3, contact.Count, label + " contact renderers");
+                    Assert.AreEqual(TreadShredTankLook.ModelParts(tank).Count * LightSamples + 2 * LightSamples + 1, contact.Count, label + " contact renderers");
                     Assert.IsTrue(contact.All(r => r.GetComponent<Collider>() == null), label + " contact has no colliders");
                     Assert.IsTrue(contact.All(r => r.sharedMaterial != null && r.sharedMaterial.shader.isSupported), label + " contact shaders");
                 }
@@ -96,6 +98,44 @@ namespace TreadShred.Screens.Tests
                     Assert.Greater(darkened, 400, "mission " + mission + " " + ViewNames[view] + " view: pixels darkened by the shadow");
                 }
             }
+        }
+
+        [UnityTest(Description = "D-054-AC-03: the shadow falls the way the tank's own light travels, away from the camera, so in the horizon view no shadow lies in front of the treads and the tank never looks like it hovers")]
+        public IEnumerator ShadowFollowsTheTankLightAndNeverLiesInFront()
+        {
+            foreach (var mission in new[] { 1, 31 })
+            {
+                yield return Load(mission);
+                var light = GameObject.Find(TreadShredTankLook.TankLightName).transform.forward;
+                var cast = Shader.GetGlobalVector("_TreadShredShadowCast");
+                Assert.Greater(Vector2.Dot(new Vector2(light.x, light.z).normalized, new Vector2(cast.x, cast.z).normalized), 0.999f, "shadow direction matches the light");
+                Assert.Greater(cast.z, 0f, "the shadow falls away from the camera");
+                if (!BattlefieldCapture.Available)
+                    continue;
+                Camerafllow.SetSavedView(HorizonView);
+                var camera = Camera.main;
+                var renderers = PlayerMoverment.instance.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled).ToList();
+                var contact = renderers.Where(r => r.name == ShadowName).ToList();
+                var shown = BattlefieldCapture.Render(camera);
+                contact.ForEach(r => r.enabled = false);
+                var unshadowed = BattlefieldCapture.Render(camera);
+                renderers.ForEach(r => r.enabled = false);
+                var empty = BattlefieldCapture.Render(camera);
+                renderers.ForEach(r => r.enabled = true);
+                var gap = LowestRow(unshadowed, empty) - LowestRow(shown, unshadowed);
+                Debug.Log("[Grounding] mission " + mission + " shadow in front of the treads: " + gap + " px");
+                Assert.Less(gap, NearestShadowPixels, "mission " + mission + ": pixels of shadow in front of the treads");
+            }
+        }
+
+        private static int LowestRow(Color[] shown, Color[] bare)
+        {
+            for (var i = 0; i < shown.Length; i++)
+            {
+                if (Math.Abs(Luminance(shown[i]) - Luminance(bare[i])) > 0.03f)
+                    return i / BattlefieldCapture.Width;
+            }
+            return BattlefieldCapture.Height;
         }
 
         [UnityTest(Description = "D-051-AC-03: a landing arc shell bursts out of the ground as pooled fire, soil and smoke, reads as a volume in the horizon view, scorches the floor and clears within seven seconds")]

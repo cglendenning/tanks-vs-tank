@@ -541,8 +541,6 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         ApplyTimeOfDayLighting();
         TreadShredGroundContact.SetScene(
             floorY,
-            timeOfDay.SunDirection,
-            timeOfDay.ShadowElongation,
             timeOfDay.ContactShadowColor,
             Resources.Load<Texture2D>(GroundRules.ResourcePath(currentGround)),
             FloorUV());

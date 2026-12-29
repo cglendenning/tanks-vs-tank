@@ -4,6 +4,9 @@ Shader "TreadShred/GroundShadow"
     {
         _MainTex ("Shape (alpha)", 2D) = "white" {}
         _Strength ("Strength", Range(0, 2)) = 1
+        _Layers ("Light Samples", Float) = 1
+        _LightOffset ("Light Sample Offset", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _StencilBit ("Stencil Bit", Float) = 128
         [HideInInspector] _StencilComp ("Stencil Comparison", Float) = 8
         [HideInInspector] _StencilPass ("Stencil Pass", Float) = 0
     }
@@ -18,9 +21,9 @@ Shader "TreadShred/GroundShadow"
             Blend SrcAlpha OneMinusSrcAlpha
             Stencil
             {
-                Ref 128
-                ReadMask 128
-                WriteMask 128
+                Ref [_StencilBit]
+                ReadMask [_StencilBit]
+                WriteMask [_StencilBit]
                 Comp [_StencilComp]
                 Pass [_StencilPass]
             }
@@ -32,6 +35,8 @@ Shader "TreadShred/GroundShadow"
 
             sampler2D _MainTex;
             half _Strength;
+            half _Layers;
+            float4 _LightOffset;
             float _TreadShredGroundHeight;
             float4 _TreadShredShadowCast;
             fixed4 _TreadShredShadowColor;
@@ -55,7 +60,7 @@ Shader "TreadShred/GroundShadow"
                 UNITY_SETUP_INSTANCE_ID(v);
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float height = max(0.0, world.y - _TreadShredGroundHeight);
-                world.xz += _TreadShredShadowCast.xz * height;
+                world.xz += (_TreadShredShadowCast.xz + _LightOffset.xy) * height;
                 world.y = _TreadShredGroundHeight + 0.02;
                 o.pos = mul(UNITY_MATRIX_VP, float4(world, 1.0));
                 o.uv = v.uv;
@@ -65,7 +70,9 @@ Shader "TreadShred/GroundShadow"
             fixed4 frag(v2f i) : SV_Target
             {
                 half shape = tex2D(_MainTex, i.uv).a;
-                return fixed4(_TreadShredShadowColor.rgb, saturate(_TreadShredShadowColor.a * _Strength) * shape);
+                half dark = saturate(_TreadShredShadowColor.a * _Strength);
+                half share = 1.0 - pow(1.0 - min(dark, 0.98), 1.0 / _Layers);
+                return fixed4(_TreadShredShadowColor.rgb * 0.5, share * shape);
             }
             ENDCG
         }

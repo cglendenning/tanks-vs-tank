@@ -141,7 +141,8 @@ public static class TreadShredTankLook
         keyLight.color = KeyLightColor;
         keyLight.shadows = LightShadows.None;
         keyLight.cullingMask = 1 << layer;
-        keyLight.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
+        keyLight.transform.rotation = Quaternion.Euler(55f, -42f, 0f);
+        TreadShredGroundContact.CastFrom(keyLight.transform.forward);
     }
 }
 
