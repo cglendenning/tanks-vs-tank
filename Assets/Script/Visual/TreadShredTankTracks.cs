@@ -193,9 +193,9 @@ public static class TreadShredTankTracks
         var halfW = width * 0.5f;
         var halfL = length * 0.5f;
         var topY = bottomY + height;
-        var midFrontY = bottomY + height * 0.5f;
-        var midRearY = bottomY + height * 0.46f;
-        var bottomHalfL = halfL * 0.88f;
+        var midFrontY = bottomY + height * 0.42f;
+        var midRearY = bottomY + height * 0.4f;
+        var bottomHalfL = halfL * 0.92f;
         var topHalfL = halfL * 0.88f;
 
         var profile = new[]
@@ -216,11 +216,11 @@ public static class TreadShredTankTracks
         var cols = new List<Color32>(segCount * 16);
         var tris = new List<int>(segCount * 24);
 
-        var beltThickness = height * 0.14f;
+        var beltThickness = height * 0.24f;
         var tilePerMeter = 9.0f / Mathf.Max(0.5f, length);
         var vCursor = 0f;
         var outerCol = new Color32(236, 238, 242, 255);
-        var sideCol = new Color32(165, 168, 174, 255);
+        var sideCol = new Color32(214, 214, 212, 255);
         var innerCol = new Color32(72, 74, 78, 255);
 
         for (var i = 0; i < segCount; i++)
@@ -321,8 +321,8 @@ public static class TreadShredTankTracks
 
         var halfL = trackLen * 0.5f;
         var wheelWidth = trackWidth * 0.78f;
-        var roadWheelRadius = trackHeight * 0.36f;
-        var roadWheelY = bottomY + roadWheelRadius + trackHeight * 0.11f;
+        var roadWheelRadius = trackHeight * 0.31f;
+        var roadWheelY = bottomY + roadWheelRadius + trackHeight * 0.24f;
         var sprocketRadius = trackHeight * 0.33f;
         var sprocketY = bottomY + trackHeight * 0.58f;
 

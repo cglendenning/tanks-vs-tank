@@ -12,16 +12,16 @@ public static class TreadShredGroundContact
 
     private const float TreadSink = 0.095f;
     private const float MaxSettle = 0.4f;
-    private const float OcclusionStrength = 2f;
-    private const float CastStrength = 1.3f;
-    private const float Penumbra = 0.17f;
+    private const float OcclusionStrength = 1f;
+    private const float CastStrength = 1.1f;
+    private const float Penumbra = 0.035f;
     private const int FirstShadowBit = 128;
-    private const float OcclusionMargin = 0.6f;
+    private const float OcclusionMargin = 0.1f;
     private const float NominalHullWidth = 2f;
     private const float NominalHullLength = 3.1f;
     private const float NominalBeltWidth = 0.42f;
     private const float NominalBeltLength = 2.7f;
-    private const float BeltGroundShare = 0.88f;
+    private const float BeltGroundShare = 0.92f;
 
     private static readonly int GroundHeightId = Shader.PropertyToID("_TreadShredGroundHeight");
     private static readonly int ShadowCastId = Shader.PropertyToID("_TreadShredShadowCast");
@@ -195,8 +195,8 @@ public static class TreadShredGroundContact
                 var point = new Vector2(
                     Mathf.Abs((x + 0.5f) / width - 0.5f) * quad.x,
                     Mathf.Abs((y + 0.5f) / height - 0.5f) * quad.y);
-                var underHull = Falloff(DistanceOutside(point, hull), OcclusionMargin) * 0.8f;
-                var underBelt = Falloff(DistanceOutside(new Vector2(Mathf.Abs(point.x - beltX), point.y), belt), 0.5f);
+                var underHull = Falloff(DistanceOutside(point, hull), OcclusionMargin) * 0.3f;
+                var underBelt = Falloff(DistanceOutside(new Vector2(Mathf.Abs(point.x - beltX), point.y), belt), OcclusionMargin);
                 var dark = 1f - (1f - underHull) * (1f - underBelt);
                 pixels[y * width + x] = new Color32(0, 0, 0, (byte)Mathf.RoundToInt(dark * 255f));
             }

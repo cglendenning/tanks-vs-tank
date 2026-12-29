@@ -293,8 +293,10 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         public readonly Color AlpenglowColor;
         public readonly float AlpenglowStrength;
 
+        private const float HighestSun = 62f;
+
         public Quaternion SunRotation =>
-            Quaternion.Euler(LightEuler.x, Mathf.Atan2(-SunDirection.x, -SunDirection.z) * Mathf.Rad2Deg, 0f);
+            Quaternion.Euler(Mathf.Lerp(LightEuler.x, HighestSun, 0.5f), Mathf.Atan2(-SunDirection.x, -SunDirection.z) * Mathf.Rad2Deg, 0f);
 
         public TimeOfDayConfig(
             Color horizonColor,

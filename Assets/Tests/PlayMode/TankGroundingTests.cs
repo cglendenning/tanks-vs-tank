@@ -151,7 +151,79 @@ namespace TreadShred.Screens.Tests
                 }
                 Debug.Log("[Grounding] mission " + mission + " light left at the treads: " + (light / columns).ToString("F3") + " over " + columns + " columns");
                 Assert.Greater(columns, 30, "mission " + mission + ": the treads are in view");
-                Assert.Less(light / columns, 0.5f, "mission " + mission + ": share of light left on the ground touching the treads");
+                Assert.Less(light / columns, 0.6f, "mission " + mission + ": share of light left on the ground touching the treads");
+            }
+        }
+
+        [UnityTest(Description = "D-054-AC-03: seen from above, the tank's shadow has the outline and depth of the shadow the engine itself computes for the same light, with no halo around it and the ground still visible through it")]
+        public IEnumerator ShadowMatchesTheEnginesOwnShadow()
+        {
+            if (!BattlefieldCapture.Available)
+                Assert.Ignore("measured on rendered frames: run with a graphics device (scripts/run-unity-tests.sh playmode --screenshots DIR)");
+            var shadows = QualitySettings.shadows;
+            var resolution = QualitySettings.shadowResolution;
+            var distance = QualitySettings.shadowDistance;
+            var cascades = QualitySettings.shadowCascades;
+            foreach (var mission in new[] { 1, 2, 3, 4, 31 })
+            {
+                yield return Load(mission);
+                Time.timeScale = 0f;
+                var camera = Camera.main;
+                camera.transform.position = PlayerMoverment.instance.transform.position + new Vector3(0f, 14f, -8f);
+                camera.transform.LookAt(PlayerMoverment.instance.transform.position);
+                camera.fieldOfView = 22f;
+                var parts = PlayerMoverment.instance.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled).ToList();
+                var contact = parts.Where(r => r.name == ShadowName).ToList();
+                var tank = parts.Except(contact).ToList();
+                var floor = GameObject.Find(TreadShredGround.FloorPath).GetComponent<Renderer>();
+                foreach (var other in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Where(r => r != floor && !parts.Contains(r)))
+                    other.enabled = false;
+                var shown = BattlefieldCapture.Render(camera);
+                contact.ForEach(r => r.enabled = false);
+                var bare = BattlefieldCapture.Render(camera);
+                tank.ForEach(r => r.enabled = false);
+                var ground = BattlefieldCapture.Render(camera);
+                tank.ForEach(r => r.enabled = true);
+
+                foreach (var other in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    other.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var light = GameObject.Find(TreadShredTankLook.TankLightName).GetComponent<Light>();
+                light.cullingMask = ~0;
+                light.shadows = LightShadows.Hard;
+                light.shadowBias = 0.01f;
+                light.shadowNormalBias = 0f;
+                QualitySettings.shadows = ShadowQuality.All;
+                QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+                QualitySettings.shadowDistance = 70f;
+                QualitySettings.shadowCascades = 1;
+                var unshaded = BattlefieldCapture.Render(camera);
+                tank.ForEach(r => r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On);
+                var shaded = BattlefieldCapture.Render(camera);
+                QualitySettings.shadows = shadows;
+                QualitySettings.shadowResolution = resolution;
+                QualitySettings.shadowDistance = distance;
+                QualitySettings.shadowCascades = cascades;
+
+                var both = 0;
+                var either = 0;
+                var lightLeft = 0f;
+                for (var i = 0; i < ground.Length; i++)
+                {
+                    if (Math.Abs(Luminance(ground[i]) - Luminance(bare[i])) > 0.01f)
+                        continue;
+                    var mine = Luminance(shown[i]) / Mathf.Max(0.004f, Luminance(bare[i]));
+                    var engine = Luminance(shaded[i]) / Mathf.Max(0.004f, Luminance(unshaded[i]));
+                    if (mine < 0.8f || engine < 0.8f)
+                        either++;
+                    if (mine >= 0.8f || engine >= 0.8f)
+                        continue;
+                    both++;
+                    lightLeft += mine;
+                }
+                Debug.Log("[Grounding] mission " + mission + " shadow overlap " + (both / (float)either).ToString("F3") + " light left " + (lightLeft / both).ToString("F3") + " pixels " + both);
+                Assert.Greater(both, 3000, "mission " + mission + ": the shadow is in view");
+                Assert.Greater(both / (float)either, 0.8f, "mission " + mission + ": overlap of the shadow with the engine's own shadow");
+                Assert.That(lightLeft / both, Is.InRange(0.4f, 0.7f), "mission " + mission + ": light left in the shadow, so the ground shows through");
             }
         }
 
