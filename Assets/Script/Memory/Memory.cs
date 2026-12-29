@@ -142,23 +142,26 @@ public class Memory : MonoBehaviour
 
     public void ChooseLevel(Text levelplay)
     {
+        if (launching)
+            return;
         if (AutuScroll.instance.ismove == false)
             AutuScroll.instance.ismove = true;
 
         var mission = int.Parse(levelplay.text.Substring(8));
-        if (mission == indexsence)
-        {
-            PlayLevel();
+        if (IsLocked(mission))
             return;
-        }
         Select(mission);
+        PlayLevel();
     }
+
+    private bool IsLocked(int mission) =>
+        ListButton[mission - 1].transform.Find("Medel/Lock").gameObject.activeSelf;
 
     private void Select(int mission)
     {
-        var row = ListButton[mission - 1].transform;
-        if (row.Find("Medel/Lock").gameObject.activeSelf)
+        if (IsLocked(mission))
             return;
+        var row = ListButton[mission - 1].transform;
         indexsence = mission;
         for (int i = 0; i < ListButton.Count; i++)
         {
@@ -178,7 +181,7 @@ public class Memory : MonoBehaviour
     {
         var progression = TreadShredProgress.Ensure().Progression;
         return MissionList.NextToPlay(ListButton.Count,
-            mission => !ListButton[mission - 1].transform.Find("Medel/Lock").gameObject.activeSelf,
+            mission => !IsLocked(mission),
             mission => progression.IsCleared(Campaign.TierOf(mission), Campaign.MapOf(mission)));
     }
 
