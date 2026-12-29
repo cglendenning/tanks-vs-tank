@@ -158,7 +158,10 @@ namespace TreadShred.Screens.Tests
             yield return Load(1);
             var floor = GameObject.Find(TreadShredGround.FloorPath).GetComponent<Renderer>().bounds.max.y;
             TreadShredWreck.Spawn(UnityEngine.Object.FindFirstObjectByType<MoveEnemy>().gameObject, null);
-            Assert.Greater(GameObject.Find("Tread Shred Scorch").transform.position.y, floor);
+            var scorchHeight = GameObject.Find("Tread Shred Scorch").transform.position.y;
+            TreadShredWreck.ClearWreckage();
+            TreadShredExplosions.ReleaseActive();
+            Assert.Greater(scorchHeight, floor);
         }
 
         private static Vector2Int ChangedSize(Color[] shown, Color[] bare)
