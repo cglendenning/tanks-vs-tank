@@ -9,6 +9,18 @@ public static class TreadShredGround
     private static readonly Dictionary<Material, Material> FloorMaterials = new Dictionary<Material, Material>();
     private static Texture2D loadedTexture;
 
+    private static Renderer floorRenderer;
+
+    public static float FloorHeight(float fallback)
+    {
+        if (floorRenderer == null)
+        {
+            var floor = GameObject.Find(FloorPath);
+            floorRenderer = floor != null ? floor.GetComponent<Renderer>() : null;
+        }
+        return floorRenderer != null ? floorRenderer.bounds.max.y : fallback;
+    }
+
     public static int Apply(int mission)
     {
         var floor = GameObject.Find(FloorPath);

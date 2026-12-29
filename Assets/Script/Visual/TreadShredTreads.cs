@@ -190,9 +190,10 @@ public sealed class TreadShredTreads : MonoBehaviour
         var isNight = (mission - 1) % 4 == 2;
         defaultAlpha = isNight ? 0.78f : 0.90f;
         dustTint = DustColorForGround(ground, isNight);
+        TreadShredExplosions.SetSoil(dustTint);
         rngState = (uint)(mission * 4099 + ground * 7919 + 1337);
 
-        floorY = ResolveFloorY();
+        floorY = TreadShredGround.FloorHeight(0f);
         AllocateTreadPool(ground, isNight);
         AllocatePuffPool();
         DrainPendingTanks();
@@ -203,7 +204,7 @@ public sealed class TreadShredTreads : MonoBehaviour
     {
         if (initializedFrame == Time.frameCount)
             return;
-        floorY = ResolveFloorY();
+        floorY = TreadShredGround.FloorHeight(0f);
         DrainPendingTanks();
         ScanInitialTanks();
     }
@@ -309,18 +310,6 @@ public sealed class TreadShredTreads : MonoBehaviour
         if (isNight)
             c = new Color(c.r * 0.50f, c.g * 0.56f, c.b * 0.70f, 1f);
         return c;
-    }
-
-    private float ResolveFloorY()
-    {
-        var floorObj = GameObject.Find(TreadShredGround.FloorPath);
-        if (floorObj != null)
-        {
-            var rend = floorObj.GetComponent<Renderer>();
-            if (rend != null)
-                return rend.bounds.max.y;
-        }
-        return 0f;
     }
 
     private void AllocateTreadPool(int ground, bool isNight)

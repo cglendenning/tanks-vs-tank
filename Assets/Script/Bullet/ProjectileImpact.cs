@@ -5,11 +5,8 @@ using UnityEngine.SceneManagement;
 
 public static class ProjectileImpact
 {
-    private const int MaxPooledEffectsPerPrefab = 24;
     private const int MaxPooledShellsPerPrefab = 32;
 
-    private static readonly Dictionary<GameObject, Stack<PooledExplosionEffect>> EffectPools =
-        new Dictionary<GameObject, Stack<PooledExplosionEffect>>();
     private static readonly Dictionary<GameObject, Stack<PooledShell>> ShellPools =
         new Dictionary<GameObject, Stack<PooledShell>>();
     private static readonly Dictionary<GameObject, PooledShell> ShellLookup =
@@ -18,50 +15,6 @@ public static class ProjectileImpact
         new Dictionary<GameObject, PooledTripleChild>();
     private static readonly Dictionary<Collider, EnemyRed> EnemyCache = new Dictionary<Collider, EnemyRed>();
     private static bool sceneHookRegistered;
-
-    public static GameObject SpawnEffect(GameObject prefab, Vector3 position, Quaternion rotation, Transform parent = null,
-        float scaleMultiplier = 1f)
-    {
-        if (prefab == null)
-            return null;
-
-        EnsureSceneHook();
-        if (EffectPools.TryGetValue(prefab, out var pool))
-        {
-            while (pool.Count > 0)
-            {
-                var pooled = pool.Pop();
-                if (pooled == null)
-                    continue;
-                var t = pooled.transform;
-                t.SetParent(null, false);
-                t.SetPositionAndRotation(position, rotation);
-                t.localScale = pooled.DefaultScale * scaleMultiplier;
-                if (parent != null)
-                    t.SetParent(parent, true);
-                pooled.gameObject.SetActive(true);
-                pooled.Replay();
-                return pooled.gameObject;
-            }
-        }
-
-        var instance = Object.Instantiate(prefab, position, rotation);
-        var defaultScale = prefab.transform.localScale;
-        if (scaleMultiplier != 1f)
-            instance.transform.localScale = defaultScale * scaleMultiplier;
-        if (parent != null)
-            instance.transform.SetParent(parent, true);
-
-        var legacyDestroy = instance.GetComponent<DestroyExplosion>();
-        if (legacyDestroy != null)
-        {
-            Object.Destroy(legacyDestroy);
-            var pooled = instance.AddComponent<PooledExplosionEffect>();
-            pooled.Initialize(prefab, instance.GetComponent<Animator>(), defaultScale);
-        }
-
-        return instance;
-    }
 
     internal static PooledShell AcquireShell(GameObject prefab, Vector3 position, Quaternion rotation)
     {
@@ -179,30 +132,6 @@ public static class ProjectileImpact
         Burst(shell);
     }
 
-    private static void ReleaseEffect(GameObject prefab, PooledExplosionEffect effect)
-    {
-        if (effect == null)
-            return;
-        if (prefab == null)
-        {
-            Object.Destroy(effect.gameObject);
-            return;
-        }
-        if (!EffectPools.TryGetValue(prefab, out var pool))
-        {
-            pool = new Stack<PooledExplosionEffect>();
-            EffectPools[prefab] = pool;
-        }
-        if (pool.Count >= MaxPooledEffectsPerPrefab)
-        {
-            Object.Destroy(effect.gameObject);
-            return;
-        }
-        effect.transform.SetParent(null, false);
-        effect.gameObject.SetActive(false);
-        pool.Push(effect);
-    }
-
     private static void ReleaseShell(GameObject prefab, PooledShell shell)
     {
         if (shell == null)
@@ -236,7 +165,6 @@ public static class ProjectileImpact
 
     private static void OnSceneUnloaded(Scene _)
     {
-        EffectPools.Clear();
         ShellPools.Clear();
         ShellLookup.Clear();
         TripleChildLookup.Clear();
@@ -260,39 +188,6 @@ public static class ProjectileImpact
             return;
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
-    }
-
-    private sealed class PooledExplosionEffect : MonoBehaviour
-    {
-        private GameObject prefab;
-        private Animator animator;
-        private Vector3 defaultScale;
-        private bool released;
-
-        public Vector3 DefaultScale => defaultScale;
-
-        public void Initialize(GameObject sourcePrefab, Animator sourceAnimator, Vector3 scale)
-        {
-            prefab = sourcePrefab;
-            animator = sourceAnimator;
-            defaultScale = scale;
-            released = false;
-        }
-
-        public void Replay()
-        {
-            released = false;
-            if (animator != null && animator.runtimeAnimatorController != null)
-                animator.Play(0, -1, 0f);
-        }
-
-        public void DestroyEx()
-        {
-            if (released)
-                return;
-            released = true;
-            ReleaseEffect(prefab, this);
-        }
     }
 
     private readonly struct TripleChildState

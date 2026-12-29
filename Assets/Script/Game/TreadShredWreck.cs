@@ -153,7 +153,7 @@ public static class TreadShredWreck
                 hullSizeSq = sizeSq;
             }
         }
-        var ground = whole.min.y;
+        var ground = TreadShredGround.FloorHeight(whole.min.y);
         var size = Mathf.Max(whole.size.x, whole.size.z);
 
         for (var i = 0; i < parts.Count; i++)
@@ -188,6 +188,15 @@ public static class TreadShredWreck
             size * 3.6f, grow: 0.45f, life: 0.45f, fadeFrom: 0.1f);
 
         StartBlast(whole.center, size);
+    }
+
+    public static void ShellBurst(Vector3 landing)
+    {
+        var ground = TreadShredGround.FloorHeight(landing.y);
+        var point = new Vector3(landing.x, ground, landing.z);
+        TreadShredExplosions.PlayGroundBurst(point);
+        Mark("Tread Shred Scorch", TreadShredDecal.Disc, new Color(0.02f, 0.016f, 0.014f, 1f), point, ground, 1f, 5.4f,
+            grow: 0.12f, life: 4f, fadeFrom: 2.4f);
     }
 
     internal static void MoveWreckage(Vector3 offset)

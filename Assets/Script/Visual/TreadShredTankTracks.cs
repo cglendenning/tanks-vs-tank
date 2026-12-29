@@ -30,6 +30,40 @@ public static class TreadShredTankTracks
         wheelHardwareMaterial = null;
     }
 
+    public readonly struct Layout
+    {
+        public readonly Transform Host;
+        public readonly float LeftX;
+        public readonly float RightX;
+        public readonly float CenterZ;
+        public readonly MeshRenderer LeftBelt;
+        public readonly MeshRenderer RightBelt;
+        public readonly float HullWidth;
+        public readonly float HullLength;
+
+        public Layout(Transform host, float leftX, float rightX, float centerZ, MeshRenderer leftBelt, MeshRenderer rightBelt, float hullWidth, float hullLength)
+        {
+            Host = host;
+            LeftX = leftX;
+            RightX = rightX;
+            CenterZ = centerZ;
+            LeftBelt = leftBelt;
+            RightBelt = rightBelt;
+            HullWidth = hullWidth;
+            HullLength = hullLength;
+        }
+    }
+
+    public static bool IsAttached(GameObject tank)
+    {
+        return HostOf(tank).Find(RootName) != null;
+    }
+
+    private static Transform HostOf(GameObject tank)
+    {
+        return tank.transform.childCount > 1 ? tank.transform.GetChild(1) : tank.transform;
+    }
+
     public static bool IsTrackPart(Renderer renderer)
     {
         if (renderer == null)
@@ -38,19 +72,17 @@ public static class TreadShredTankTracks
         return n == LeftBeltName || n == RightBeltName || n == WheelsName;
     }
 
-    public static void Attach(GameObject tank, List<MeshRenderer> parts, int tankLayer)
+    public static Layout Attach(GameObject tank, List<MeshRenderer> parts, int tankLayer)
     {
-        if (tank == null || parts == null || parts.Count == 0)
-            return;
+        if (tank == null || parts == null || parts.Count == 0 || IsAttached(tank))
+            return default;
 
-        var hostTransform = tank.transform.childCount > 1 ? tank.transform.GetChild(1) : tank.transform;
-        if (hostTransform.Find(RootName) != null)
-            return;
+        var hostTransform = HostOf(tank);
 
         EnsureAssets();
 
         if (!TryComputeHullLocalBounds(hostTransform, parts, out var hullBounds, out var minFootprintY))
-            return;
+            return default;
 
         var hullCenterX = hullBounds.center.x;
         var hullW = hullBounds.size.x;
@@ -88,6 +120,7 @@ public static class TreadShredTankTracks
         var worldGauge = trackOffsetX * Mathf.Abs(hostTransform.lossyScale.x);
         var animator = root.AddComponent<TreadShredTankTrackAnimator>();
         animator.Initialize(hostTransform, leftRenderer, rightRenderer, worldGauge, leftBeltMesh, rightBeltMesh, wheelsMesh);
+        return new Layout(hostTransform, leftCenterX, rightCenterX, hullCenterZ, leftRenderer, rightRenderer, hullW, hullLen);
     }
 
     private static bool TryComputeHullLocalBounds(Transform tankTransform, List<MeshRenderer> parts, out Bounds hullBounds, out float minFootprintY)
@@ -160,9 +193,9 @@ public static class TreadShredTankTracks
         var halfW = width * 0.5f;
         var halfL = length * 0.5f;
         var topY = bottomY + height;
-        var midFrontY = bottomY + height * 0.58f;
-        var midRearY = bottomY + height * 0.54f;
-        var bottomHalfL = halfL * 0.78f;
+        var midFrontY = bottomY + height * 0.42f;
+        var midRearY = bottomY + height * 0.4f;
+        var bottomHalfL = halfL * 0.92f;
         var topHalfL = halfL * 0.88f;
 
         var profile = new[]
@@ -183,11 +216,11 @@ public static class TreadShredTankTracks
         var cols = new List<Color32>(segCount * 16);
         var tris = new List<int>(segCount * 24);
 
-        var beltThickness = height * 0.14f;
+        var beltThickness = height * 0.24f;
         var tilePerMeter = 9.0f / Mathf.Max(0.5f, length);
         var vCursor = 0f;
         var outerCol = new Color32(236, 238, 242, 255);
-        var sideCol = new Color32(165, 168, 174, 255);
+        var sideCol = new Color32(214, 214, 212, 255);
         var innerCol = new Color32(72, 74, 78, 255);
 
         for (var i = 0; i < segCount; i++)
@@ -281,15 +314,15 @@ public static class TreadShredTankTracks
         var tris = new List<int>(2400);
 
         var rubberCol = new Color32(42, 44, 48, 255);
-        var rimCol = isPlayer ? new Color32(138, 152, 134, 255) : new Color32(148, 134, 150, 255);
-        var hubCol = new Color32(188, 192, 198, 255);
+        var rimCol = isPlayer ? new Color32(138, 152, 134, 255) : new Color32(154, 98, 172, 255);
+        var hubCol = isPlayer ? new Color32(188, 192, 198, 255) : new Color32(182, 132, 198, 255);
         var innerCoreCol = new Color32(34, 36, 40, 255);
-        var fenderCol = isPlayer ? new Color32(52, 68, 48, 255) : new Color32(66, 48, 70, 255);
+        var fenderCol = isPlayer ? new Color32(52, 68, 48, 255) : new Color32(108, 64, 122, 255);
 
         var halfL = trackLen * 0.5f;
         var wheelWidth = trackWidth * 0.78f;
-        var roadWheelRadius = trackHeight * 0.36f;
-        var roadWheelY = bottomY + roadWheelRadius + trackHeight * 0.11f;
+        var roadWheelRadius = trackHeight * 0.31f;
+        var roadWheelY = bottomY + roadWheelRadius + trackHeight * 0.24f;
         var sprocketRadius = trackHeight * 0.33f;
         var sprocketY = bottomY + trackHeight * 0.58f;
 

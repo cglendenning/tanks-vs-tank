@@ -110,8 +110,8 @@ namespace TreadShred.Screens.Tests
             Assert.IsEmpty(findings, ScreenAudit.Report(findings));
         }
 
-        [UnityTest(Description = "D-041-AC-02: tapping an open mission moves the arrow into its row, a locked one does nothing, and the arrow or a second tap on the selected row starts that mission")]
-        public IEnumerator TheArrowAndASecondTapStartTheMission()
+        [UnityTest(Description = "D-041-AC-02: a locked mission does nothing when tapped, and one tap on an unlocked mission's row or its arrow starts that mission")]
+        public IEnumerator TheArrowAndASingleTapStartTheMission()
         {
             var saved = Seed();
             try
@@ -125,16 +125,13 @@ namespace TreadShred.Screens.Tests
                 rows[30].onClick.Invoke();
                 Assert.AreSame(rows[3].transform, Arrows().Single().transform.parent, "a locked mission cannot be selected");
 
-                Arrows().Single().onClick.Invoke();
                 yield return new WaitForSecondsRealtime(2f);
-                Assert.AreEqual("Lv3", SceneManager.GetActiveScene().name, "the arrow starts the selected mission");
+                Assert.AreEqual("Lv3", SceneManager.GetActiveScene().name, "one tap on the row starts that mission");
 
                 yield return OpenMissionList();
-                rows = Rows();
-                rows[2].onClick.Invoke();
-                rows[2].onClick.Invoke();
+                Arrows().Single().onClick.Invoke();
                 yield return new WaitForSecondsRealtime(2f);
-                Assert.AreEqual("Lv2", SceneManager.GetActiveScene().name, "a second tap on the selected row starts it");
+                Assert.AreEqual("Lv" + (Cleared + 1), SceneManager.GetActiveScene().name, "the arrow starts the mission in its row");
             }
             finally
             {

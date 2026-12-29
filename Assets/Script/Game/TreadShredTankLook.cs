@@ -3,18 +3,20 @@ using UnityEngine;
 
 public static class TreadShredTankLook
 {
-    public const string ShadowName = "Tread Shred Contact Shadow";
     public const string TankLightName = "Tread Shred Tank Key Light";
 
     private const float Sheen = 0.7f;
-    private const float KeyLightIntensity = 0.75f;
-    private static readonly Color KeyLightColor = new Color(0.92f, 0.96f, 1f);
-    private const float ShadowSpread = 2.2f;
-    private const float ShadowStrength = 0.92f;
+    private const string FillLightName = "Tread Shred Tank Fill Light";
+    private const float KeyLightIntensity = 0.9f;
+    private const float FillLightIntensity = 1.15f;
+    private static readonly Color FillLightColor = new Color(0.84f, 0.9f, 1f);
+    private static readonly Quaternion FillLightRotation = Quaternion.Euler(28f, 0f, 0f);
     private static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
 
     private static int tankLayer = -2;
     private static Light keyLight;
+    private static Quaternion sunRotation = Quaternion.Euler(50f, 0f, 0f);
+    private static Color sunColor = Color.white;
     private static bool quitHookRegistered;
     private static readonly Dictionary<Material, Material> SheenMaterials = new Dictionary<Material, Material>();
 
@@ -27,6 +29,8 @@ public static class TreadShredTankLook
         quitHookRegistered = false;
         tankLayer = -2;
         keyLight = null;
+        sunRotation = Quaternion.Euler(50f, 0f, 0f);
+        sunColor = Color.white;
         SheenMaterials.Clear();
     }
 
@@ -47,7 +51,7 @@ public static class TreadShredTankLook
         for (var i = 0; i < renderers.Length; i++)
         {
             var renderer = renderers[i];
-            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy || renderer.name == ShadowName || TreadShredTankTracks.IsTrackPart(renderer))
+            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy || renderer.name == TreadShredGroundContact.ShadowName || TreadShredTankTracks.IsTrackPart(renderer))
                 continue;
             var filter = renderer.GetComponent<MeshFilter>();
             var mesh = filter != null ? filter.sharedMesh : null;
@@ -57,20 +61,25 @@ public static class TreadShredTankLook
         return parts;
     }
 
+    public static void SetSun(Quaternion rotation, Color color)
+    {
+        sunRotation = rotation;
+        sunColor = color;
+        TreadShredGroundContact.CastFrom(rotation * Vector3.forward);
+        AimKeyLight();
+    }
+
     public static void Apply(GameObject tank)
     {
         if (tank != null)
             TreadShredTreads.NotifyTankSpawned(tank.transform);
         var parts = ModelParts(tank);
-        if (parts.Count == 0 || tank.transform.Find(ShadowName) != null)
+        if (parts.Count == 0 || TreadShredTankTracks.IsAttached(tank))
             return;
         var layer = TankLayer();
-        var footprint = parts[0].bounds;
         for (var i = 0; i < parts.Count; i++)
         {
             var part = parts[i];
-            if (i > 0)
-                footprint.Encapsulate(part.bounds);
             ApplySheen(part);
             if (layer >= 0 && part.GetComponent<Collider>() == null)
                 part.gameObject.layer = layer;
@@ -78,16 +87,8 @@ public static class TreadShredTankLook
         if (layer >= 0)
             EnsureKeyLight(layer);
 
-        TreadShredTankTracks.Attach(tank, parts, layer);
-
-        var shadow = TreadShredDecal.Create(ShadowName, TreadShredDecal.Disc, new Color(0f, 0f, 0f, ShadowStrength));
-        if (shadow == null)
-            return;
-        shadow.transform.SetParent(tank.transform, false);
-        shadow.transform.position = new Vector3(footprint.center.x, footprint.min.y + 0.02f, footprint.center.z);
-        shadow.transform.rotation = Quaternion.Euler(90f, tank.transform.eulerAngles.y, 0f);
-        var parentScale = tank.transform.lossyScale;
-        shadow.transform.localScale = new Vector3(footprint.size.x * ShadowSpread / parentScale.x, footprint.size.z * ShadowSpread / parentScale.z, 1f);
+        TreadShredGroundContact.Settle(parts);
+        TreadShredGroundContact.Attach(parts, TreadShredTankTracks.Attach(tank, parts, layer));
     }
 
     private static void ApplySheen(MeshRenderer part)
@@ -149,13 +150,30 @@ public static class TreadShredTankLook
     {
         if (keyLight != null)
             return;
-        keyLight = new GameObject(TankLightName).AddComponent<Light>();
-        keyLight.type = LightType.Directional;
-        keyLight.intensity = KeyLightIntensity;
-        keyLight.color = KeyLightColor;
-        keyLight.shadows = LightShadows.None;
-        keyLight.cullingMask = 1 << layer;
-        keyLight.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
+        keyLight = CreateLight(TankLightName, layer, KeyLightIntensity, LightRenderMode.ForcePixel);
+        AimKeyLight();
+        var fill = CreateLight(FillLightName, layer, FillLightIntensity, LightRenderMode.ForceVertex);
+        fill.color = FillLightColor;
+        fill.transform.rotation = FillLightRotation;
+    }
+
+    private static void AimKeyLight()
+    {
+        if (keyLight == null)
+            return;
+        keyLight.color = sunColor;
+        keyLight.transform.rotation = sunRotation;
+    }
+
+    private static Light CreateLight(string name, int layer, float intensity, LightRenderMode mode)
+    {
+        var light = new GameObject(name).AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.intensity = intensity;
+        light.renderMode = mode;
+        light.shadows = LightShadows.None;
+        light.cullingMask = 1 << layer;
+        return light;
     }
 }
 
@@ -221,21 +239,6 @@ public static class TreadShredDecal
         TreadShredPrimitives.UnitQuad();
         SharedMaterial(Disc, "Tread Shred Scorch");
         SharedMaterial(Ring, "Tread Shred Blast Ring");
-    }
-
-    public static GameObject Create(string name, Texture2D texture, Color color)
-    {
-        var material = SharedMaterial(texture, name);
-        if (material == null)
-            return null;
-        var quad = new GameObject(name);
-        quad.AddComponent<MeshFilter>().sharedMesh = TreadShredPrimitives.UnitQuad();
-        var renderer = quad.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = material;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        SetColor(renderer, color);
-        return quad;
     }
 
     internal static void SetColor(Renderer renderer, Color color)

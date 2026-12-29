@@ -12,10 +12,10 @@ against the build before every submission. Lines marked (iOS) appear only on the
 - **App Store promotional text (170):** Become unstoppable. Install and you're in battle within seconds, with your first win under a minute away. No ads, no sign-up. Every win upgrades your tank for good.
 - **App Store keywords (100):** offline,wifi,flight,plane,shooter,war,army,combat,arcade,action,upgrade,arena,missile,blitz,retro,3d
 
-## What's new (2.0.9)
+## What's new (2.1.0)
 
-- **App Store What's New:** Won a mission? Tap CHALLENGE A FRIEND on the victory screen to send your score to anyone you like, and see if they can beat it.
-- **Google Play release notes:** Won a mission? Tap CHALLENGE A FRIEND on the victory screen to send your score to anyone you like, and see if they can beat it.
+- **App Store What's New:** Tanks now sit firmly on the battlefield, with real shadows cast by the sun and moon. Arc shells burst up out of the ground. And one tap on any unlocked mission starts it.
+- **Google Play release notes:** Tanks now sit firmly on the battlefield, with real shadows cast by the sun and moon. Arc shells burst up out of the ground. And one tap on any unlocked mission starts it.
 
 ## Description
 
