@@ -28,6 +28,7 @@ Shader "TreadShred/TankTrack"
             float4 _TreadShredSoilUV;
             float _TreadShredGroundHeight;
             half _TreadShredGrounded;
+            float4 _TreadShredShadowCast;
 
             UNITY_INSTANCING_BUFFER_START(Props)
                 UNITY_DEFINE_INSTANCED_PROP(float, _ScrollV)
@@ -76,12 +77,12 @@ Shader "TreadShred/TankTrack"
                 fixed3 albedo = tex * i.color.rgb;
 
                 float3 n = normalize(i.worldNormal);
-                float3 l = normalize(float3(-0.38, 0.78, 0.48));
+                float3 l = normalize(float3(-_TreadShredShadowCast.x, 1.0, -_TreadShredShadowCast.z));
                 float3 v = normalize(_WorldSpaceCameraPos - i.worldPos);
                 float3 h = normalize(l + v);
 
                 half ndotl = saturate(dot(n, l));
-                half wrap = saturate(dot(n, l) * 0.55 + 0.45);
+                half wrap = saturate(dot(n, l) * 0.68 + 0.32);
                 half spec = pow(saturate(dot(n, h)), 28.0) * _MetallicSheen * (0.4 + 0.6 * tex.r);
                 half rim = pow(1.0 - saturate(dot(n, v)), 3.0) * 0.16;
 

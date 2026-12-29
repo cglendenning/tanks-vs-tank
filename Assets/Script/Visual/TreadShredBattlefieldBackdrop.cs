@@ -293,6 +293,9 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         public readonly Color AlpenglowColor;
         public readonly float AlpenglowStrength;
 
+        public Quaternion SunRotation =>
+            Quaternion.Euler(LightEuler.x, Mathf.Atan2(-SunDirection.x, -SunDirection.z) * Mathf.Rad2Deg, 0f);
+
         public TimeOfDayConfig(
             Color horizonColor,
             Color midSkyColor,
@@ -544,6 +547,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             timeOfDay.ContactShadowColor,
             Resources.Load<Texture2D>(GroundRules.ResourcePath(currentGround)),
             FloorUV());
+        TreadShredTankLook.SetSun(timeOfDay.SunRotation, timeOfDay.LightColor);
         ApplyFog();
         BuildSkyDome();
         BuildTerrain();

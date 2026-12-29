@@ -15,7 +15,6 @@ namespace TreadShred.Screens.Tests
         private const string BurstName = "Tread Shred Ground Burst";
         private const int HorizonView = 0;
         private const int LightSamples = 5;
-        private const int NearestShadowPixels = 10;
         private static readonly string[] ViewNames = { "horizon", "angled", "classic" };
 
         private int savedView;
@@ -100,42 +99,70 @@ namespace TreadShred.Screens.Tests
             }
         }
 
-        [UnityTest(Description = "D-054-AC-03: the shadow falls the way the tank's own light travels, away from the camera, so in the horizon view no shadow lies in front of the treads and the tank never looks like it hovers")]
-        public IEnumerator ShadowFollowsTheTankLightAndNeverLiesInFront()
+        [UnityTest(Description = "D-054-AC-03: at every time of day the tank light shines from the sun or moon drawn in the sky and the shadow falls directly away from it")]
+        public IEnumerator LightAndShadowFollowTheSunOrMoonInTheSky()
         {
-            foreach (var mission in new[] { 1, 31 })
+            foreach (var mission in new[] { 1, 2, 3, 4, 31 })
             {
                 yield return Load(mission);
+                var sky = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)
+                    .Select(r => r.sharedMaterial).First(m => m != null && m.shader.name == "TreadShred/HorizonSky").GetVector("_SunDir");
+                var away = new Vector2(-sky.x, -sky.z).normalized;
                 var light = GameObject.Find(TreadShredTankLook.TankLightName).transform.forward;
                 var cast = Shader.GetGlobalVector("_TreadShredShadowCast");
-                Assert.Greater(Vector2.Dot(new Vector2(light.x, light.z).normalized, new Vector2(cast.x, cast.z).normalized), 0.999f, "shadow direction matches the light");
-                Assert.Greater(cast.z, 0f, "the shadow falls away from the camera");
-                if (!BattlefieldCapture.Available)
-                    continue;
-                Camerafllow.SetSavedView(HorizonView);
-                var camera = Camera.main;
-                var renderers = PlayerMoverment.instance.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled).ToList();
-                var contact = renderers.Where(r => r.name == ShadowName).ToList();
-                var shown = BattlefieldCapture.Render(camera);
-                contact.ForEach(r => r.enabled = false);
-                var unshadowed = BattlefieldCapture.Render(camera);
-                renderers.ForEach(r => r.enabled = false);
-                var empty = BattlefieldCapture.Render(camera);
-                renderers.ForEach(r => r.enabled = true);
-                var gap = LowestRow(unshadowed, empty) - LowestRow(shown, unshadowed);
-                Debug.Log("[Grounding] mission " + mission + " shadow in front of the treads: " + gap + " px");
-                Assert.Less(gap, NearestShadowPixels, "mission " + mission + ": pixels of shadow in front of the treads");
+                Assert.Greater(Vector2.Dot(away, new Vector2(light.x, light.z).normalized), 0.999f, "mission " + mission + ": the tank light shines from the sun or moon");
+                Assert.Greater(Vector2.Dot(away, new Vector2(cast.x, cast.z).normalized), 0.999f, "mission " + mission + ": the shadow falls away from the sun or moon");
+                Assert.AreEqual(new Vector2(light.x, light.z).magnitude / -light.y, new Vector2(cast.x, cast.z).magnitude, 0.01f, "mission " + mission + ": the shadow is as long as the light is low");
             }
         }
 
-        private static int LowestRow(Color[] shown, Color[] bare)
+        [UnityTest(Description = "D-054-AC-03: in the horizon view the shadow starts right at the treads with no lit ground between them, so the tank never looks like it hovers")]
+        public IEnumerator ShadowStartsAtTheTreads()
         {
-            for (var i = 0; i < shown.Length; i++)
+            if (!BattlefieldCapture.Available)
+                Assert.Ignore("measured on rendered frames: run with a graphics device (scripts/run-unity-tests.sh playmode --screenshots DIR)");
+            foreach (var mission in new[] { 1, 31 })
             {
-                if (Math.Abs(Luminance(shown[i]) - Luminance(bare[i])) > 0.03f)
-                    return i / BattlefieldCapture.Width;
+                yield return Load(mission);
+                Camerafllow.SetSavedView(HorizonView);
+                var camera = Camera.main;
+                var renderers = PlayerMoverment.instance.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled).ToList();
+                var fieldOfView = camera.fieldOfView;
+                camera.transform.LookAt(PlayerMoverment.instance.transform.position);
+                camera.fieldOfView = 9f;
+                var shown = BattlefieldCapture.Render(camera);
+                renderers.ForEach(r => r.enabled = r.name != ShadowName);
+                var unshadowed = BattlefieldCapture.Render(camera);
+                renderers.ForEach(r => r.enabled = r.name.EndsWith("TrackBelt"));
+                var treads = BattlefieldCapture.Render(camera);
+                renderers.ForEach(r => r.enabled = false);
+                var empty = BattlefieldCapture.Render(camera);
+                renderers.ForEach(r => r.enabled = true);
+                camera.fieldOfView = fieldOfView;
+                var columns = 0;
+                var light = 0f;
+                for (var x = 0; x < BattlefieldCapture.Width; x++)
+                {
+                    var below = LowestChangedPixel(treads, empty, x) - 2 * BattlefieldCapture.Width;
+                    if (below < 0)
+                        continue;
+                    columns++;
+                    light += Mathf.Min(1f, Luminance(shown[below]) / Mathf.Max(0.001f, Luminance(unshadowed[below])));
+                }
+                Debug.Log("[Grounding] mission " + mission + " light left at the treads: " + (light / columns).ToString("F3") + " over " + columns + " columns");
+                Assert.Greater(columns, 30, "mission " + mission + ": the treads are in view");
+                Assert.Less(light / columns, 0.5f, "mission " + mission + ": share of light left on the ground touching the treads");
             }
-            return BattlefieldCapture.Height;
+        }
+
+        private static int LowestChangedPixel(Color[] shown, Color[] empty, int x)
+        {
+            for (var i = x; i < shown.Length; i += BattlefieldCapture.Width)
+            {
+                if (Math.Abs(Luminance(shown[i]) - Luminance(empty[i])) > 0.03f)
+                    return i;
+            }
+            return -1;
         }
 
         [UnityTest(Description = "D-051-AC-03: a landing arc shell bursts out of the ground as pooled fire, soil and smoke, reads as a volume in the horizon view, scorches the floor and clears within seven seconds")]

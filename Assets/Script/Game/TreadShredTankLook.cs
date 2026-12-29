@@ -6,12 +6,17 @@ public static class TreadShredTankLook
     public const string TankLightName = "Tread Shred Tank Key Light";
 
     private const float Sheen = 0.7f;
-    private const float KeyLightIntensity = 0.75f;
-    private static readonly Color KeyLightColor = new Color(0.92f, 0.96f, 1f);
+    private const string FillLightName = "Tread Shred Tank Fill Light";
+    private const float KeyLightIntensity = 0.9f;
+    private const float FillLightIntensity = 1.15f;
+    private static readonly Color FillLightColor = new Color(0.84f, 0.9f, 1f);
+    private static readonly Quaternion FillLightRotation = Quaternion.Euler(28f, 0f, 0f);
     private static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
 
     private static int tankLayer = -2;
     private static Light keyLight;
+    private static Quaternion sunRotation = Quaternion.Euler(50f, 0f, 0f);
+    private static Color sunColor = Color.white;
     private static bool quitHookRegistered;
     private static readonly Dictionary<Material, Material> SheenMaterials = new Dictionary<Material, Material>();
 
@@ -24,6 +29,8 @@ public static class TreadShredTankLook
         quitHookRegistered = false;
         tankLayer = -2;
         keyLight = null;
+        sunRotation = Quaternion.Euler(50f, 0f, 0f);
+        sunColor = Color.white;
         SheenMaterials.Clear();
     }
 
@@ -52,6 +59,14 @@ public static class TreadShredTankLook
                 parts.Add(renderer);
         }
         return parts;
+    }
+
+    public static void SetSun(Quaternion rotation, Color color)
+    {
+        sunRotation = rotation;
+        sunColor = color;
+        TreadShredGroundContact.CastFrom(rotation * Vector3.forward);
+        AimKeyLight();
     }
 
     public static void Apply(GameObject tank)
@@ -135,14 +150,30 @@ public static class TreadShredTankLook
     {
         if (keyLight != null)
             return;
-        keyLight = new GameObject(TankLightName).AddComponent<Light>();
-        keyLight.type = LightType.Directional;
-        keyLight.intensity = KeyLightIntensity;
-        keyLight.color = KeyLightColor;
-        keyLight.shadows = LightShadows.None;
-        keyLight.cullingMask = 1 << layer;
-        keyLight.transform.rotation = Quaternion.Euler(55f, -42f, 0f);
-        TreadShredGroundContact.CastFrom(keyLight.transform.forward);
+        keyLight = CreateLight(TankLightName, layer, KeyLightIntensity, LightRenderMode.ForcePixel);
+        AimKeyLight();
+        var fill = CreateLight(FillLightName, layer, FillLightIntensity, LightRenderMode.ForceVertex);
+        fill.color = FillLightColor;
+        fill.transform.rotation = FillLightRotation;
+    }
+
+    private static void AimKeyLight()
+    {
+        if (keyLight == null)
+            return;
+        keyLight.color = sunColor;
+        keyLight.transform.rotation = sunRotation;
+    }
+
+    private static Light CreateLight(string name, int layer, float intensity, LightRenderMode mode)
+    {
+        var light = new GameObject(name).AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.intensity = intensity;
+        light.renderMode = mode;
+        light.shadows = LightShadows.None;
+        light.cullingMask = 1 << layer;
+        return light;
     }
 }
 
