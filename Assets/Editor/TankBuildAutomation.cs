@@ -19,9 +19,9 @@ public static class TankBuildAutomation
     private const string IosSimulatorOutput = "Builds/iOSSimulator";
     private const string AndroidApkOutput = "Builds/Android/TreadShred.apk";
     private const string AndroidBundleOutput = "Builds/Android/TreadShred.aab";
-    private const string ReleaseVersion = "2.0.9";
-    private const int ReleaseBuildNumber = 41;
-    private const int AndroidReleaseBuildNumber = 29;
+    private const string ReleaseVersion = "2.1.0";
+    private const int ReleaseBuildNumber = 42;
+    private const int AndroidReleaseBuildNumber = 30;
 
     [MenuItem("Tread Shred/Build/iOS device project")]
     public static void BuildIosDeviceProject()
