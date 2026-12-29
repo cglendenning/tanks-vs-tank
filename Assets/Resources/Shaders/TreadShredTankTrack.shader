@@ -92,9 +92,9 @@ Shader "TreadShred/TankTrack"
                 half3 sceneLight = ShadeSH9(half4(0.0, 1.0, 0.0, 1.0));
                 half3 soil = tex2D(_TreadShredSoilTex, (i.worldPos.xz + i.worldPos.y * 1.7) * _TreadShredSoilUV.zw).rgb;
                 half grain = dot(soil, half3(0.4, 0.4, 0.2));
-                half caked = saturate(0.95 - height * 1.75 + (grain - 0.3) * 1.2) * 0.8;
-                half3 grounded = lerp(col * (sceneLight * 0.95 + 0.14), soil * sceneLight * (0.7 + wrap * 0.7), caked);
-                grounded *= smoothstep(-0.25, 0.3, height) * (1.0 - 0.45 * smoothstep(0.45, 0.95, height));
+                half caked = saturate(0.95 - height * 1.75 + (grain - 0.3) * 1.2) * 0.42;
+                half3 grounded = lerp(col * (sceneLight * 0.5 + 0.6), soil * (sceneLight + 0.12) * (0.7 + wrap * 0.7), caked);
+                grounded *= smoothstep(-0.25, 0.3, height) * (1.0 - 0.3 * smoothstep(0.45, 0.95, height));
                 col = lerp(col, grounded, _TreadShredGrounded);
                 fixed4 outCol = fixed4(col, 1.0);
                 UNITY_APPLY_FOG(i.fogCoord, outCol);

@@ -314,10 +314,10 @@ public static class TreadShredTankTracks
         var tris = new List<int>(2400);
 
         var rubberCol = new Color32(42, 44, 48, 255);
-        var rimCol = isPlayer ? new Color32(138, 152, 134, 255) : new Color32(148, 134, 150, 255);
-        var hubCol = new Color32(188, 192, 198, 255);
+        var rimCol = isPlayer ? new Color32(138, 152, 134, 255) : new Color32(168, 98, 190, 255);
+        var hubCol = isPlayer ? new Color32(188, 192, 198, 255) : new Color32(198, 138, 218, 255);
         var innerCoreCol = new Color32(34, 36, 40, 255);
-        var fenderCol = isPlayer ? new Color32(52, 68, 48, 255) : new Color32(66, 48, 70, 255);
+        var fenderCol = isPlayer ? new Color32(52, 68, 48, 255) : new Color32(112, 64, 128, 255);
 
         var halfL = trackLen * 0.5f;
         var wheelWidth = trackWidth * 0.78f;
