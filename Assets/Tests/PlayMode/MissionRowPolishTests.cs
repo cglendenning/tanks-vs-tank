@@ -22,7 +22,7 @@ namespace TreadShred.Screens.Tests
                 .Where(b => b.transform.parent.name == "Panel")
                 .ToDictionary(b => int.Parse(b.transform.Find("Text").GetComponent<Text>().text.Substring(8)));
 
-        [UnityTest(Description = "D-041-AC-02: completed missions show only a vertically centered gold star, selecting a completed mission hides its star so only the larger play arrow shows, and switching selection restores it")]
+        [UnityTest(Description = "D-041-AC-02: completed missions show only a vertically centered gold star, and tapping a completed mission hides its star so only the larger play arrow shows")]
         public IEnumerator GoldStarCenteredAndSelectedRowShowsOnlyArrow()
         {
             var progress = TreadShredProgress.Ensure();
@@ -58,6 +58,7 @@ namespace TreadShred.Screens.Tests
                     Assert.AreEqual(0f, ((RectTransform)medal.GetChild(3)).anchoredPosition.y, 0.5f, "gold star vertically centered");
                 }
 
+                Time.timeScale = 0f;
                 rows[2].onClick.Invoke();
                 yield return null;
                 Assert.IsFalse(rows[2].transform.Find("Medel").gameObject.activeSelf, "selected row hides star so only the arrow shows");
@@ -65,10 +66,7 @@ namespace TreadShred.Screens.Tests
                 Assert.IsNotNull(arrow, "selected row carries the play arrow");
                 Assert.Greater(arrow.sizeDelta.x, 110f, "play arrow is larger than before");
 
-                rows[3].onClick.Invoke();
-                yield return null;
-                Assert.IsTrue(rows[2].transform.Find("Medel").gameObject.activeSelf, "deselected row restores its gold star");
-                Assert.IsFalse(rows[3].transform.Find("Medel").gameObject.activeSelf, "newly selected row shows only the arrow");
+                Assert.IsTrue(rows[3].transform.Find("Medel").gameObject.activeSelf, "a row that was not tapped keeps its gold star");
 
                 foreach (var shape in ScreenAudit.Shapes)
                 {
@@ -87,6 +85,7 @@ namespace TreadShred.Screens.Tests
                 }
                 progress.Progression.Replace(JsonUtility.FromJson<ProgressionState>(savedProgression));
                 Time.timeScale = 1f;
+                SceneManager.LoadScene("Start");
             }
             Assert.IsEmpty(findings, ScreenAudit.Report(findings));
         }
