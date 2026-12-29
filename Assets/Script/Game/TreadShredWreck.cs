@@ -190,6 +190,53 @@ public static class TreadShredWreck
         StartBlast(whole.center, size);
     }
 
+    internal static void MoveWreckage(Vector3 offset)
+    {
+        for (var i = 0; i < ActiveDebris.Count; i++)
+            ActiveDebris[i].transform.position += offset;
+        for (var i = 0; i < ActiveMarks.Count; i++)
+            ActiveMarks[i].transform.position += offset;
+        for (var i = 0; i < ActiveFlashes.Count; i++)
+            ActiveFlashes[i].Transform.position += offset;
+    }
+
+    internal static void SetFlashIntensity(float intensity)
+    {
+        for (var i = 0; i < ActiveFlashes.Count; i++)
+            ActiveFlashes[i].Light.intensity = intensity;
+    }
+
+    internal static void ClearWreckage()
+    {
+        for (var i = 0; i < ActiveDebris.Count; i++)
+        {
+            var debris = ActiveDebris[i];
+            if (debris == null)
+                continue;
+            debris.Registered = false;
+            debris.Discard();
+        }
+        ActiveDebris.Clear();
+        for (var i = 0; i < ActiveMarks.Count; i++)
+        {
+            var mark = ActiveMarks[i];
+            if (mark == null)
+                continue;
+            mark.Registered = false;
+            ReleaseMark(mark);
+        }
+        ActiveMarks.Clear();
+        for (var i = 0; i < ActiveFlashes.Count; i++)
+        {
+            var light = ActiveFlashes[i].Light;
+            if (light == null)
+                continue;
+            light.enabled = false;
+            Object.Destroy(light.gameObject);
+        }
+        ActiveFlashes.Clear();
+    }
+
     internal static void RegisterDebris(TreadShredDebris debris)
     {
         if (debris == null || debris.Registered)
@@ -926,13 +973,21 @@ public sealed class TreadShredDebris : MonoBehaviour
             transform.position += Vector3.down * dt * 0.8f;
         if (age >= life)
         {
-            if (pooled)
-                TreadShredWreck.ReleaseSpark(this);
-            else
-                Destroy(gameObject);
+            Discard();
             return false;
         }
         return true;
+    }
+
+    internal void Discard()
+    {
+        if (pooled)
+        {
+            TreadShredWreck.ReleaseSpark(this);
+            return;
+        }
+        gameObject.SetActive(false);
+        Destroy(gameObject);
     }
 
     private void Glow()
