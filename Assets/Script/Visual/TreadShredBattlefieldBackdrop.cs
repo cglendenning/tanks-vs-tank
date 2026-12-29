@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TreadShred.Progression;
 using UnityEngine;
@@ -555,6 +556,13 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         TreadShredExplosions.Prewarm();
         TreadShredImpact.Prewarm();
         TreadShredWreck.Prewarm();
+        StartCoroutine(RehearseFirstKill());
+    }
+
+    private static IEnumerator RehearseFirstKill()
+    {
+        yield return null;
+        TreadShredKillRehearsal.Run(Camera.main);
     }
 
     private void LateUpdate()

@@ -151,6 +151,29 @@ public static class TreadShredExplosions
         StartRig(rig, ImpactSparksDuration);
     }
 
+    internal static void MoveActive(Vector3 offset)
+    {
+        for (var i = 0; i < Active.Count; i++)
+            Active[i].Rig.Transform.position += offset;
+    }
+
+    internal static void AdvanceActive(float seconds)
+    {
+        for (var i = 0; i < Active.Count; i++)
+        {
+            var systems = Active[i].Rig.Systems;
+            for (var s = 0; s < systems.Length; s++)
+                systems[s].Simulate(seconds, false, false, false);
+        }
+    }
+
+    internal static void ReleaseActive()
+    {
+        for (var i = 0; i < Active.Count; i++)
+            Release(Active[i].Rig);
+        Active.Clear();
+    }
+
     private static void StartRig(PooledRig rig, float duration)
     {
         rig.Root.SetActive(true);
