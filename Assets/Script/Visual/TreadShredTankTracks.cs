@@ -30,6 +30,40 @@ public static class TreadShredTankTracks
         wheelHardwareMaterial = null;
     }
 
+    public readonly struct Layout
+    {
+        public readonly Transform Host;
+        public readonly float LeftX;
+        public readonly float RightX;
+        public readonly float CenterZ;
+        public readonly float BeltWidth;
+        public readonly float BeltLength;
+        public readonly float HullWidth;
+        public readonly float HullLength;
+
+        public Layout(Transform host, float leftX, float rightX, float centerZ, float beltWidth, float beltLength, float hullWidth, float hullLength)
+        {
+            Host = host;
+            LeftX = leftX;
+            RightX = rightX;
+            CenterZ = centerZ;
+            BeltWidth = beltWidth;
+            BeltLength = beltLength;
+            HullWidth = hullWidth;
+            HullLength = hullLength;
+        }
+    }
+
+    public static bool IsAttached(GameObject tank)
+    {
+        return HostOf(tank).Find(RootName) != null;
+    }
+
+    private static Transform HostOf(GameObject tank)
+    {
+        return tank.transform.childCount > 1 ? tank.transform.GetChild(1) : tank.transform;
+    }
+
     public static bool IsTrackPart(Renderer renderer)
     {
         if (renderer == null)
@@ -38,19 +72,17 @@ public static class TreadShredTankTracks
         return n == LeftBeltName || n == RightBeltName || n == WheelsName;
     }
 
-    public static void Attach(GameObject tank, List<MeshRenderer> parts, int tankLayer)
+    public static Layout Attach(GameObject tank, List<MeshRenderer> parts, int tankLayer)
     {
-        if (tank == null || parts == null || parts.Count == 0)
-            return;
+        if (tank == null || parts == null || parts.Count == 0 || IsAttached(tank))
+            return default;
 
-        var hostTransform = tank.transform.childCount > 1 ? tank.transform.GetChild(1) : tank.transform;
-        if (hostTransform.Find(RootName) != null)
-            return;
+        var hostTransform = HostOf(tank);
 
         EnsureAssets();
 
         if (!TryComputeHullLocalBounds(hostTransform, parts, out var hullBounds, out var minFootprintY))
-            return;
+            return default;
 
         var hullCenterX = hullBounds.center.x;
         var hullW = hullBounds.size.x;
@@ -88,6 +120,7 @@ public static class TreadShredTankTracks
         var worldGauge = trackOffsetX * Mathf.Abs(hostTransform.lossyScale.x);
         var animator = root.AddComponent<TreadShredTankTrackAnimator>();
         animator.Initialize(hostTransform, leftRenderer, rightRenderer, worldGauge, leftBeltMesh, rightBeltMesh, wheelsMesh);
+        return new Layout(hostTransform, leftCenterX, rightCenterX, hullCenterZ, trackWidth, trackLen, hullW, hullLen);
     }
 
     private static bool TryComputeHullLocalBounds(Transform tankTransform, List<MeshRenderer> parts, out Bounds hullBounds, out float minFootprintY)

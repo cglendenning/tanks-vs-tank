@@ -539,6 +539,13 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         MeasureArena();
         EnsureCameraClipPlane();
         ApplyTimeOfDayLighting();
+        TreadShredGroundContact.SetScene(
+            floorY,
+            timeOfDay.SunDirection,
+            timeOfDay.ShadowElongation,
+            timeOfDay.ContactShadowColor,
+            Resources.Load<Texture2D>(GroundRules.ResourcePath(currentGround)),
+            FloorUV());
         ApplyFog();
         BuildSkyDome();
         BuildTerrain();
@@ -891,6 +898,15 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         return loaded;
     }
 
+    private Vector4 FloorUV()
+    {
+        var floorSizeX = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.x) : innerHalfX * 2f;
+        var floorSizeZ = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.z) : innerHalfZ * 2f;
+        var floorMinX = hasFloorBounds ? floorBounds.min.x : arenaCenter.x - innerHalfX;
+        var floorMinZ = hasFloorBounds ? floorBounds.min.z : arenaCenter.z - innerHalfZ;
+        return new Vector4(floorMinX, floorMinZ, GroundRules.TilingX / floorSizeX, GroundRules.TilingY / floorSizeZ);
+    }
+
     private Material CreateAridTerrainMaterial(Texture2D macroTexture)
     {
         var shader = TreadShredShaders.Load(TerrainShaderName, TerrainShaderResource) ?? Resources.Load<Shader>(SparkShaderResource);
@@ -909,12 +925,6 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             if (detailTex != null)
                 mat.SetTexture(DetailTexId, detailTex);
         }
-        var floorSizeX = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.x) : innerHalfX * 2f;
-        var floorSizeZ = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.z) : innerHalfZ * 2f;
-        var floorMinX = hasFloorBounds ? floorBounds.min.x : arenaCenter.x - innerHalfX;
-        var floorMinZ = hasFloorBounds ? floorBounds.min.z : arenaCenter.z - innerHalfZ;
-        var uvScaleX = GroundRules.TilingX / floorSizeX;
-        var uvScaleZ = GroundRules.TilingY / floorSizeZ;
         if (mat.HasProperty(FloorTexId))
         {
             var groundTex = Resources.Load<Texture2D>(GroundRules.ResourcePath(currentGround));
@@ -929,7 +939,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
             mat.SetColor(FloorColorId, floorColor);
         }
         if (mat.HasProperty(FloorUVParamsId))
-            mat.SetVector(FloorUVParamsId, new Vector4(floorMinX, floorMinZ, uvScaleX, uvScaleZ));
+            mat.SetVector(FloorUVParamsId, FloorUV());
         var floorLightDir = -(Quaternion.Euler(timeOfDay.LightEuler) * Vector3.forward);
         if (mat.HasProperty(FloorSunDirId))
             mat.SetVector(FloorSunDirId, new Vector4(floorLightDir.x, floorLightDir.y, floorLightDir.z, 0f));
@@ -1074,13 +1084,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var uvs = new Vector2[ringCount * cols];
         var colors = new Color32[ringCount * cols];
         var triangles = new int[(ringCount - 1) * TerrainSectors * 6];
-
-        var floorSizeX = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.x) : innerHalfX * 2f;
-        var floorSizeZ = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.z) : innerHalfZ * 2f;
-        var floorMinX = hasFloorBounds ? floorBounds.min.x : arenaCenter.x - innerHalfX;
-        var floorMinZ = hasFloorBounds ? floorBounds.min.z : arenaCenter.z - innerHalfZ;
-        var uvScaleX = GroundRules.TilingX / floorSizeX;
-        var uvScaleZ = GroundRules.TilingY / floorSizeZ;
+        var floorUV = FloorUV();
 
         var startExtra = BlendExtraDistances[0];
         var spanExtra = BlendExtraDistances[ringCount - 1] - startExtra;
@@ -1103,7 +1107,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                     : SampleOuterRidgeHeight(pos.x, pos.z, extra, angle) + lift;
                 var idx = r * cols + s;
                 vertices[idx] = new Vector3(pos.x, y, pos.z);
-                uvs[idx] = new Vector2((pos.x - floorMinX) * uvScaleX, (pos.z - floorMinZ) * uvScaleZ);
+                uvs[idx] = new Vector2((pos.x - floorUV.x) * floorUV.z, (pos.z - floorUV.y) * floorUV.w);
                 colors[idx] = col;
             }
         }
@@ -1211,13 +1215,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
         var vertices = new Vector3[ringCount * cols];
         var uvs = new Vector2[ringCount * cols];
         var triangles = new int[(ringCount - 1) * TerrainSectors * 6];
-
-        var floorSizeX = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.x) : innerHalfX * 2f;
-        var floorSizeZ = hasFloorBounds ? Mathf.Max(10f, floorBounds.size.z) : innerHalfZ * 2f;
-        var floorMinX = hasFloorBounds ? floorBounds.min.x : arenaCenter.x - innerHalfX;
-        var floorMinZ = hasFloorBounds ? floorBounds.min.z : arenaCenter.z - innerHalfZ;
-        var uvScaleX = GroundRules.TilingX / floorSizeX;
-        var uvScaleZ = GroundRules.TilingY / floorSizeZ;
+        var floorUV = FloorUV();
 
         for (var s = 0; s <= TerrainSectors; s++)
         {
@@ -1263,7 +1261,7 @@ public sealed class TreadShredBattlefieldBackdrop : MonoBehaviour
                 var worldZ = arenaCenter.z + dirZ * radial;
                 var idx = r * cols + s;
                 vertices[idx] = new Vector3(worldX, worldY, worldZ);
-                uvs[idx] = new Vector2((worldX - floorMinX) * uvScaleX, (worldZ - floorMinZ) * uvScaleZ);
+                uvs[idx] = new Vector2((worldX - floorUV.x) * floorUV.z, (worldZ - floorUV.y) * floorUV.w);
             }
         }
 

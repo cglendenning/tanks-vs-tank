@@ -7,9 +7,13 @@ public static class TreadShredExplosions
 {
     private const string ParticleShaderName = "TreadShred/FireParticle";
     private const int MaxTankPool = 10;
+    private const int MaxGroundPool = 8;
     private const int MaxMuzzlePool = 16;
     private const int MaxImpactPool = 20;
     private const float TankExplosionDuration = 4.9f;
+    private const float GroundBurstDuration = 2.6f;
+    private const float GroundBurstScale = 0.9f;
+    private const int SoilSystems = 2;
     private const float MuzzleBlastDuration = 0.55f;
     private const float ImpactSparksDuration = 0.45f;
 
@@ -19,10 +23,12 @@ public static class TreadShredExplosions
     private static readonly Quaternion UpwardCone = Quaternion.Euler(-90f, 0f, 0f);
 
     private static readonly Stack<PooledRig> TankPool = new Stack<PooledRig>();
+    private static readonly Stack<PooledRig> GroundPool = new Stack<PooledRig>();
     private static readonly Stack<PooledRig> MuzzlePool = new Stack<PooledRig>();
     private static readonly Stack<PooledRig> ImpactPool = new Stack<PooledRig>();
     private static readonly List<ActiveRig> Active = new List<ActiveRig>();
 
+    private static Color soilTint = Color.gray;
     private static ExplosionPoolHost host;
     private static bool hooksRegistered;
     private static Shader cachedShader;
@@ -42,6 +48,7 @@ public static class TreadShredExplosions
     private enum RigKind
     {
         Tank,
+        Ground,
         Muzzle,
         Impact
     }
@@ -74,6 +81,7 @@ public static class TreadShredExplosions
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
         Application.quitting -= DisposeSharedAssets;
         TankPool.Clear();
+        GroundPool.Clear();
         MuzzlePool.Clear();
         ImpactPool.Clear();
         Active.Clear();
@@ -99,6 +107,7 @@ public static class TreadShredExplosions
         EnsureHost();
         EnsureMaterials();
         PrewarmPool(RigKind.Tank, 2);
+        PrewarmPool(RigKind.Ground, 2);
         PrewarmPool(RigKind.Muzzle, 2);
         PrewarmPool(RigKind.Impact, 2);
     }
@@ -123,6 +132,26 @@ public static class TreadShredExplosions
         rig.Transform.SetPositionAndRotation(center, Quaternion.identity);
         rig.Transform.localScale = Vector3.one * scale;
         StartRig(rig, TankExplosionDuration);
+    }
+
+    public static void SetSoil(Color tint)
+    {
+        soilTint = tint;
+    }
+
+    public static void PlayGroundBurst(Vector3 point)
+    {
+        EnsureHost();
+        EnsureMaterials();
+        var rig = Acquire(RigKind.Ground);
+        rig.Transform.SetPositionAndRotation(point, Quaternion.identity);
+        rig.Transform.localScale = Vector3.one * GroundBurstScale;
+        for (var i = 0; i < SoilSystems; i++)
+        {
+            var soil = rig.Systems[i].main;
+            soil.startColor = soilTint;
+        }
+        StartRig(rig, GroundBurstDuration);
     }
 
     public static void PlayMuzzleBlast(Vector3 position, Vector3 forward)
@@ -207,6 +236,8 @@ public static class TreadShredExplosions
         {
             case RigKind.Tank:
                 return BuildTankRig();
+            case RigKind.Ground:
+                return BuildGroundRig();
             case RigKind.Muzzle:
                 return BuildMuzzleRig();
             default:
@@ -241,6 +272,8 @@ public static class TreadShredExplosions
         {
             case RigKind.Tank:
                 return TankPool;
+            case RigKind.Ground:
+                return GroundPool;
             case RigKind.Muzzle:
                 return MuzzlePool;
             default:
@@ -254,6 +287,8 @@ public static class TreadShredExplosions
         {
             case RigKind.Tank:
                 return MaxTankPool;
+            case RigKind.Ground:
+                return MaxGroundPool;
             case RigKind.Muzzle:
                 return MaxMuzzlePool;
             default:
@@ -277,6 +312,7 @@ public static class TreadShredExplosions
     {
         Active.Clear();
         TankPool.Clear();
+        GroundPool.Clear();
         MuzzlePool.Clear();
         ImpactPool.Clear();
         host = null;
@@ -377,6 +413,41 @@ public static class TreadShredExplosions
         systems[8] = BuildDieselSmokeColumn(parent);
 
         return new PooledRig(RigKind.Tank, root, systems);
+    }
+
+    private static PooledRig BuildGroundRig()
+    {
+        var root = new GameObject("Tread Shred Ground Burst");
+        var parent = root.transform;
+        var systems = new ParticleSystem[6];
+
+        systems[0] = BuildSoilFountain(parent);
+        systems[1] = BuildDustSkirt(parent);
+        systems[2] = BuildEmberStreaks(parent);
+        systems[3] = BuildCoreFlash(parent);
+        systems[4] = BuildOuterFireball(parent);
+        systems[5] = BuildBurstSmoke(parent);
+        var flash = systems[3].main;
+        flash.startSize = new ParticleSystem.MinMaxCurve(2.2f, 3f);
+        var fire = systems[4].colorOverLifetime;
+        fire.color = MakeGradient(
+            new[]
+            {
+                new GradientColorKey(new Color(1f, 0.94f, 0.72f), 0f),
+                new GradientColorKey(new Color(1f, 0.55f, 0.12f), 0.24f),
+                new GradientColorKey(new Color(0.50f, 0.17f, 0.05f), 0.46f),
+                new GradientColorKey(new Color(0.10f, 0.08f, 0.07f), 0.66f),
+                new GradientColorKey(new Color(0.09f, 0.08f, 0.08f), 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0.95f, 0f),
+                new GradientAlphaKey(0.85f, 0.45f),
+                new GradientAlphaKey(0.5f, 0.7f),
+                new GradientAlphaKey(0f, 1f)
+            });
+
+        return new PooledRig(RigKind.Ground, root, systems);
     }
 
     private static PooledRig BuildMuzzleRig()
@@ -577,6 +648,205 @@ public static class TreadShredExplosions
             {
                 new GradientAlphaKey(0.88f, 0f),
                 new GradientAlphaKey(0.60f, 0.55f),
+                new GradientAlphaKey(0f, 1f)
+            });
+
+        return ps;
+    }
+
+    private static ParticleSystem BuildSoilFountain(Transform parent)
+    {
+        var ps = CreateEmitter(parent, "SoilFountain", new Vector3(0f, 0.1f, 0f), UpwardCone,
+            alphaDirtMaterial, ParticleSystemRenderMode.Billboard, 0f, 32);
+
+        var main = ps.main;
+        main.duration = 0.2f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.15f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 14f);
+        main.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.1f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.gravityModifier = 2f;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)30) });
+
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 14f;
+        shape.radius = 0.45f;
+
+        var sol = ps.sizeOverLifetime;
+        sol.enabled = true;
+        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.5f),
+            new Keyframe(1f, 1.6f)));
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = MakeGradient(
+            new[]
+            {
+                new GradientColorKey(new Color(0.82f, 0.82f, 0.82f), 0f),
+                new GradientColorKey(new Color(0.52f, 0.52f, 0.52f), 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(1f, 0f),
+                new GradientAlphaKey(0.9f, 0.55f),
+                new GradientAlphaKey(0f, 1f)
+            });
+
+        return ps;
+    }
+
+    private static ParticleSystem BuildDustSkirt(Transform parent)
+    {
+        var ps = CreateEmitter(parent, "DustSkirt", new Vector3(0f, 0.3f, 0f), UpwardCone,
+            alphaDirtMaterial, ParticleSystemRenderMode.Billboard, 2f, 22);
+
+        var main = ps.main;
+        main.duration = 0.2f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.4f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(5f, 8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.9f, 1.5f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0.02f, (short)18) });
+
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 0.5f;
+
+        var limitVel = ps.limitVelocityOverLifetime;
+        limitVel.enabled = true;
+        limitVel.limit = 0.5f;
+        limitVel.dampen = 0.16f;
+
+        var sol = ps.sizeOverLifetime;
+        sol.enabled = true;
+        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.5f),
+            new Keyframe(0.4f, 1.3f),
+            new Keyframe(1f, 1.9f)));
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = MakeGradient(
+            new[]
+            {
+                new GradientColorKey(new Color(0.78f, 0.78f, 0.78f), 0f),
+                new GradientColorKey(new Color(0.6f, 0.6f, 0.6f), 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0.7f, 0f),
+                new GradientAlphaKey(0.4f, 0.4f),
+                new GradientAlphaKey(0f, 1f)
+            });
+
+        return ps;
+    }
+
+    private static ParticleSystem BuildEmberStreaks(Transform parent)
+    {
+        var ps = CreateEmitter(parent, "EmberStreaks", new Vector3(0f, 0.2f, 0f), UpwardCone,
+            additiveSparkMaterial, ParticleSystemRenderMode.Stretch, -5f, 30);
+
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
+        renderer.velocityScale = 0.07f;
+        renderer.lengthScale = 1.6f;
+
+        var main = ps.main;
+        main.duration = 0.2f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 1f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(6f, 14f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.17f);
+        main.gravityModifier = 2.2f;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)28) });
+
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 50f;
+        shape.radius = 0.4f;
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = MakeGradient(
+            new[]
+            {
+                new GradientColorKey(new Color(1f, 0.92f, 0.7f), 0f),
+                new GradientColorKey(new Color(1f, 0.5f, 0.1f), 0.4f),
+                new GradientColorKey(new Color(0.6f, 0.12f, 0.02f), 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(1f, 0f),
+                new GradientAlphaKey(0.8f, 0.6f),
+                new GradientAlphaKey(0f, 1f)
+            });
+
+        return ps;
+    }
+
+    private static ParticleSystem BuildBurstSmoke(Transform parent)
+    {
+        var ps = CreateEmitter(parent, "BurstSmoke", new Vector3(0f, 0.5f, 0f), UpwardCone,
+            alphaSmokeMaterial, ParticleSystemRenderMode.Billboard, 1.5f, 14);
+
+        var main = ps.main;
+        main.startDelay = 0.16f;
+        main.duration = 0.4f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 1.9f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 2.8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(1.3f, 2.1f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[]
+        {
+            new ParticleSystem.Burst(0f, (short)7),
+            new ParticleSystem.Burst(0.18f, (short)5)
+        });
+
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 30f;
+        shape.radius = 0.9f;
+
+        var rot = ps.rotationOverLifetime;
+        rot.enabled = true;
+        rot.z = new ParticleSystem.MinMaxCurve(-0.8f, 0.8f);
+
+        var sol = ps.sizeOverLifetime;
+        sol.enabled = true;
+        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.6f),
+            new Keyframe(1f, 1.7f)));
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = MakeGradient(
+            new[]
+            {
+                new GradientColorKey(new Color(0.16f, 0.12f, 0.10f), 0f),
+                new GradientColorKey(new Color(0.26f, 0.23f, 0.21f), 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(0.9f, 0.15f),
+                new GradientAlphaKey(0.6f, 0.6f),
                 new GradientAlphaKey(0f, 1f)
             });
 
@@ -1467,6 +1737,7 @@ public static class TreadShredExplosions
                 host = null;
                 Active.Clear();
                 TankPool.Clear();
+                GroundPool.Clear();
                 MuzzlePool.Clear();
                 ImpactPool.Clear();
             }

@@ -3,15 +3,12 @@ using UnityEngine;
 
 public class ThrowSimulation : MonoBehaviour
 {
-    private static readonly Quaternion ExplosionRotation = Quaternion.Euler(-90f, 0f, 0f);
-
     public Transform Target;
     public float firingAngle = 45.0f;
     public float gravity = 9.8f;
     public Transform myTransform;
     public float timecount;
     public float timedelay;
-    public GameObject PrefabExplosionBullet;
     public GameObject Bullet;
 
     private BoxCollider selfCollider;
@@ -88,11 +85,10 @@ public class ThrowSimulation : MonoBehaviour
         if (!pooledShell.IsAlive(generation))
             yield break;
 
-        var explosionPosition = shell.transform.position + new Vector3(0f, 2f, 0f);
+        var landing = shell.transform.position;
         pooledShell.Release();
         if (MusicManager.instance != null)
             MusicManager.instance.ExplosionTank();
-        if (PrefabExplosionBullet != null)
-            ProjectileImpact.SpawnEffect(PrefabExplosionBullet, explosionPosition, ExplosionRotation);
+        TreadShredWreck.ShellBurst(landing);
     }
 }
